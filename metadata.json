@@ -1,0 +1,6 @@
+{
+  "name": "আমার হিসাব",
+  "description": "Glassmorphic offline-first digital ledger (khata) for Bangladeshi shopkeepers with PIN-protected deletes, cashbook, WhatsApp reminders, and backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
