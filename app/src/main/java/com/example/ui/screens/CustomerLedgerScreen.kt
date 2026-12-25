@@ -89,6 +89,8 @@ fun CustomerLedgerScreen(
     summary: PartySummary,
     ledgerRows: List<LedgerRow>,
     shopName: String,
+    proprietorName: String = "",
+    shopAddress: String = "",
     ownerPhone: String = "",
     currencySymbol: String,
     strings: AppStrings,
@@ -259,6 +261,9 @@ fun CustomerLedgerScreen(
                                         partyName = party.name,
                                         amount = balance,
                                         shopName = shopName,
+                                        proprietorName = proprietorName,
+                                        shopAddress = shopAddress,
+                                        ownerPhone = ownerPhone,
                                         currencySymbol = currencySymbol
                                     )
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -467,8 +472,17 @@ fun CustomerLedgerScreen(
 
     // Share Full Party Statement (WhatsApp / Google Sheets / Google Docs / Other Apps / Copy)
     if (showPartyShareSheet) {
-        val statementText = remember(summary, ledgerRows, shopName, ownerPhone, currencySymbol, useBanglaDigits) {
-            ShareUtils.buildPartyStatementText(summary, ledgerRows, shopName, ownerPhone, currencySymbol, useBanglaDigits)
+        val statementText = remember(summary, ledgerRows, shopName, proprietorName, shopAddress, ownerPhone, currencySymbol, useBanglaDigits) {
+            ShareUtils.buildPartyStatementText(
+                summary = summary,
+                ledgerRows = ledgerRows,
+                shopName = shopName,
+                proprietorName = proprietorName,
+                shopAddress = shopAddress,
+                ownerPhone = ownerPhone,
+                currencySymbol = currencySymbol,
+                useBanglaDigits = useBanglaDigits
+            )
         }
         ShareOptionsBottomSheet(
             title = if (strings.isBangla) "${party.name} — হিসাব পাঠান" else "Share ${party.name} Statement",
@@ -477,7 +491,14 @@ fun CustomerLedgerScreen(
             onDismiss = { showPartyShareSheet = false },
             onWhatsApp = { ShareUtils.openWhatsAppWithMessage(context, party.phone, statementText) },
             onGoogleSheets = {
-                val csv = ShareUtils.buildPartyCsv(summary, ledgerRows, shopName)
+                val csv = ShareUtils.buildPartyCsv(
+                    summary = summary,
+                    ledgerRows = ledgerRows,
+                    shopName = shopName,
+                    proprietorName = proprietorName,
+                    shopAddress = shopAddress,
+                    ownerPhone = ownerPhone
+                )
                 ShareUtils.shareCsvFile(
                     context = context,
                     fileName = "AmarHisab_${party.name}_${System.currentTimeMillis()}.csv",
@@ -509,6 +530,8 @@ fun CustomerLedgerScreen(
             tx = tx,
             runningBalance = row.runningBalance,
             shopName = shopName,
+            proprietorName = proprietorName,
+            shopAddress = shopAddress,
             ownerPhone = ownerPhone,
             currencySymbol = currencySymbol,
             useBanglaDigits = useBanglaDigits

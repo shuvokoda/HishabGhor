@@ -22,6 +22,9 @@ object BackupUtils {
 
     data class BackupData(
         val shopName: String,
+        val proprietorName: String = "",
+        val shopAddress: String = "",
+        val ownerPhone: String = "",
         val parties: List<PartyEntity>,
         val transactions: List<TransactionEntity>,
         val cashbook: List<CashbookEntity>
@@ -34,15 +37,21 @@ object BackupUtils {
 
     fun buildJsonBackup(
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
+        ownerPhone: String = "",
         parties: List<PartyEntity>,
         transactions: List<TransactionEntity>,
         cashbook: List<CashbookEntity>
     ): String {
         val root = JSONObject().apply {
             put("app", "AmarHisab")
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
             put("shopName", shopName)
+            put("proprietorName", proprietorName)
+            put("shopAddress", shopAddress)
+            put("ownerPhone", ownerPhone)
 
             val partiesArr = JSONArray()
             parties.forEach { p ->
@@ -95,6 +104,9 @@ object BackupUtils {
         return runCatching {
             val root = JSONObject(raw)
             val shopName = root.optString("shopName", "")
+            val proprietorName = root.optString("proprietorName", "")
+            val shopAddress = root.optString("shopAddress", "")
+            val ownerPhone = root.optString("ownerPhone", "")
 
             val parties = mutableListOf<PartyEntity>()
             val partiesArr = root.optJSONArray("parties") ?: JSONArray()
@@ -150,7 +162,7 @@ object BackupUtils {
                 )
             }
 
-            BackupData(shopName, parties, transactions, cashbook)
+            BackupData(shopName, proprietorName, shopAddress, ownerPhone, parties, transactions, cashbook)
         }.getOrNull()
     }
 
@@ -161,6 +173,9 @@ object BackupUtils {
 
     fun buildCsvExport(
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
+        ownerPhone: String = "",
         parties: List<PartyEntity>,
         transactions: List<TransactionEntity>,
         cashbook: List<CashbookEntity>
@@ -170,7 +185,13 @@ object BackupUtils {
         val sb = StringBuilder()
         // UTF-8 BOM so Excel displays Bangla script properly
         sb.append('\uFEFF')
-        sb.appendLine("Amar Hisab (আমার হিসাব) Ledger Export - ${csvEscape(shopName)}")
+        val headerMeta = buildString {
+            append(shopName)
+            if (shopAddress.isNotBlank()) append(" | $shopAddress")
+            if (proprietorName.isNotBlank()) append(" | প্রোপাইটর: $proprietorName")
+            if (ownerPhone.isNotBlank()) append(" | ফোন: $ownerPhone")
+        }
+        sb.appendLine("Amar Hisab (আমার হিসাব) Ledger Export - ${csvEscape(headerMeta)}")
         sb.appendLine("Section,Date,Party,Phone,Type,Amount (BDT),Note")
 
         transactions.sortedByDescending { it.timestamp }.forEach { tx ->
@@ -216,6 +237,8 @@ object BackupUtils {
     fun printReceiptStatement(
         context: Context,
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
         ownerPhone: String = "",
         currencySymbol: String = "৳",
         totalReceivable: Double,
@@ -270,7 +293,9 @@ object BackupUtils {
             </head>
             <body>
               <div class="header">
-                <div class="brand">${htmlEscape(shopName)} — আমার হিসাব</div>
+                <div class="brand">${htmlEscape(shopName)}</div>
+                ${if (shopAddress.isNotBlank()) "<div class=\"sub\" style=\"color:#334155;font-size:13px;\">${htmlEscape(shopAddress)}</div>" else ""}
+                ${if (proprietorName.isNotBlank()) "<div class=\"sub\" style=\"color:#0F172A;font-weight:700;font-size:13px;\">প্রোপাইটর: ${htmlEscape(proprietorName)}</div>" else ""}
                 <div class="sub">${if (ownerPhone.isNotBlank()) "ফোন: ${htmlEscape(ownerPhone)} • " else ""}রিপোর্ট তৈরির সময়: $nowStr</div>
               </div>
               <div class="summary-grid">

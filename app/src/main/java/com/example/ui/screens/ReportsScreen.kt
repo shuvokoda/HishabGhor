@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -99,6 +101,8 @@ fun ReportsScreen(
     useBanglaDigits: Boolean,
     currencySymbol: String,
     shopName: String,
+    proprietorName: String = "",
+    shopAddress: String = "",
     ownerPhone: String,
     hideBalanceByDefault: Boolean,
     partySortMode: PartySortMode,
@@ -115,7 +119,7 @@ fun ReportsScreen(
     onToggleHideBalanceByDefault: (Boolean) -> Unit,
     onSelectCurrencySymbol: (String) -> Unit,
     onSelectSortMode: (PartySortMode) -> Unit,
-    onSaveShopProfile: (String, String) -> Unit,
+    onSaveShopProfile: (String, String, String, String) -> Unit,
     onSaveDeletePin: (String) -> Unit,
     onRemoveDeletePin: () -> Unit,
     onDeleteCashbookEntry: (Long) -> Unit,
@@ -146,6 +150,8 @@ fun ReportsScreen(
     var cashbookPendingPinDelete by remember { mutableStateOf<CashbookEntity?>(null) }
 
     var shopNameDraft by remember(shopName) { mutableStateOf(shopName) }
+    var proprietorDraft by remember(proprietorName) { mutableStateOf(proprietorName) }
+    var addressDraft by remember(shopAddress) { mutableStateOf(shopAddress) }
     var ownerPhoneDraft by remember(ownerPhone) { mutableStateOf(ownerPhone) }
 
     LazyColumn(
@@ -556,6 +562,7 @@ fun ReportsScreen(
                         value = shopNameDraft,
                         onValueChange = { shopNameDraft = it },
                         label = { Text(strings.shopNameLabel) },
+                        placeholder = { Text(strings.shopNameHint) },
                         leadingIcon = { Icon(Icons.Rounded.Storefront, contentDescription = null, tint = colors.teal) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -565,7 +572,48 @@ fun ReportsScreen(
                             focusedContainerColor = Color.White.copy(alpha = 0.7f),
                             unfocusedContainerColor = Color.White.copy(alpha = 0.6f)
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shop_name_input")
+                    )
+
+                    OutlinedTextField(
+                        value = proprietorDraft,
+                        onValueChange = { proprietorDraft = it },
+                        label = { Text(strings.proprietorLabel) },
+                        placeholder = { Text(strings.proprietorHint) },
+                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.teal) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.teal,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedContainerColor = Color.White.copy(alpha = 0.7f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("proprietor_name_input")
+                    )
+
+                    OutlinedTextField(
+                        value = addressDraft,
+                        onValueChange = { addressDraft = it },
+                        label = { Text(strings.shopAddressLabel) },
+                        placeholder = { Text(strings.shopAddressHint) },
+                        leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = colors.teal) },
+                        singleLine = false,
+                        maxLines = 2,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.teal,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedContainerColor = Color.White.copy(alpha = 0.7f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shop_address_input")
                     )
 
                     Row(
@@ -587,18 +635,71 @@ fun ReportsScreen(
                                 focusedContainerColor = Color.White.copy(alpha = 0.7f),
                                 unfocusedContainerColor = Color.White.copy(alpha = 0.6f)
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("owner_phone_input")
                         )
                         Box(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(15.dp))
                                 .background(Brush.linearGradient(listOf(colors.heroEnd, colors.heroStart)))
-                                .clickable { onSaveShopProfile(shopNameDraft, ownerPhoneDraft) }
+                                .clickable {
+                                    onSaveShopProfile(shopNameDraft, proprietorDraft, addressDraft, ownerPhoneDraft)
+                                }
                                 .testTag("save_shop_name_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.Save, contentDescription = strings.saveButton, tint = Color.White)
+                        }
+                    }
+
+                    // Live preview of business header on customer messages, receipts & reports
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.tealSoft.copy(alpha = 0.72f))
+                            .border(1.dp, colors.teal.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("receipt_header_preview_box")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = strings.receiptHeaderPreviewLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = colors.tealDeep,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Text(
+                                text = shopNameDraft.trim().ifEmpty { strings.appTitle },
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = colors.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            if (addressDraft.isNotBlank()) {
+                                Text(
+                                    text = "📍 ${addressDraft.trim()}",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.inkSecondary)
+                                )
+                            }
+                            if (proprietorDraft.isNotBlank()) {
+                                Text(
+                                    text = "👤 প্রোপাইটর: ${proprietorDraft.trim()}",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = colors.inkPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                )
+                            }
+                            if (ownerPhoneDraft.isNotBlank()) {
+                                Text(
+                                    text = "📞 ${ownerPhoneDraft.trim()}",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.inkSecondary)
+                                )
+                            }
                         }
                     }
 
@@ -912,6 +1013,8 @@ fun ReportsScreen(
     if (showReceiptPreview) {
         ReceiptPreviewDialog(
             shopName = shopName,
+            proprietorName = proprietorName,
+            shopAddress = shopAddress,
             ownerPhone = ownerPhone,
             currencySymbol = currencySymbol,
             strings = strings,
@@ -1121,6 +1224,8 @@ private fun ActionRowItem(
 @Composable
 private fun ReceiptPreviewDialog(
     shopName: String,
+    proprietorName: String = "",
+    shopAddress: String = "",
     ownerPhone: String,
     currencySymbol: String,
     strings: AppStrings,
@@ -1136,11 +1241,26 @@ private fun ReceiptPreviewDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "$shopName — ${strings.appTitle}",
                     style = MaterialTheme.typography.titleLarge.copy(color = colors.heroStart)
                 )
+                if (shopAddress.isNotBlank()) {
+                    Text(
+                        text = shopAddress.trim(),
+                        style = MaterialTheme.typography.bodySmall.copy(color = colors.inkSecondary)
+                    )
+                }
+                if (proprietorName.isNotBlank()) {
+                    Text(
+                        text = "প্রোপাইটর: ${proprietorName.trim()}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = colors.inkPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
                 if (ownerPhone.isNotBlank()) {
                     Text(
                         text = ownerPhone,

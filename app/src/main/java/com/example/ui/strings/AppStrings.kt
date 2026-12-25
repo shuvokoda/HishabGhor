@@ -107,8 +107,14 @@ data class AppStrings(
     val pinRemovedToast: String,
     val pinHintTip: String,
     val shopNameLabel: String,
+    val shopNameHint: String,
+    val proprietorLabel: String,
+    val proprietorHint: String,
+    val shopAddressLabel: String,
+    val shopAddressHint: String,
     val ownerPhoneLabel: String,
     val ownerPhoneHint: String,
+    val receiptHeaderPreviewLabel: String,
     val privacyBalanceTitle: String,
     val privacyBalanceSub: String,
     val currencyLabel: String,
@@ -260,8 +266,14 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         pinRemovedToast = "ডিলিট সুরক্ষা কোড বন্ধ করা হয়েছে",
         pinHintTip = "সেটিংস থেকে ৪ ডিজিট কোড দিলে ভুল করে কিছু মুছে যাবে না",
         shopNameLabel = "দোকানের নাম",
-        ownerPhoneLabel = "মালিকের মোবাইল (রিসিটের জন্য)",
+        shopNameHint = "যেমন: বিসমিল্লাহ হার্ডওয়ার",
+        proprietorLabel = "প্রোপাইটর / অ্যাডমিনের নাম",
+        proprietorHint = "যেমন: মনির",
+        shopAddressLabel = "দোকানের ঠিকানা",
+        shopAddressHint = "যেমন: নীচাবাজার, নাটোর",
+        ownerPhoneLabel = "মালিকের মোবাইল নম্বর",
         ownerPhoneHint = "017XX-XXXXXX",
+        receiptHeaderPreviewLabel = "গ্রাহকের মেসেজ ও রিসিটে এভাবে দেখাবে:",
         privacyBalanceTitle = "হোমে ব্যালেন্স লুকিয়ে রাখুন",
         privacyBalanceSub = "অ্যাপ খুলে ট্যাপ করলে তবেই টাকার অংক দেখাবে",
         currencyLabel = "টাকার চিহ্ন",
@@ -412,8 +424,14 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         pinRemovedToast = "Delete protection PIN turned off",
         pinHintTip = "Tip: Enable Delete PIN in Settings to protect records",
         shopNameLabel = "Shop Name",
-        ownerPhoneLabel = "Owner Phone (for Receipts)",
+        shopNameHint = "e.g., Bismillah Hardware",
+        proprietorLabel = "Proprietor / Admin Name",
+        proprietorHint = "e.g., Monir",
+        shopAddressLabel = "Shop Address",
+        shopAddressHint = "e.g., Nichabazar, Natore",
+        ownerPhoneLabel = "Owner Phone Number",
         ownerPhoneHint = "017XX-XXXXXX",
+        receiptHeaderPreviewLabel = "Preview on customer receipts & messages:",
         privacyBalanceTitle = "Hide Balance on Launch",
         privacyBalanceSub = "Tap the balance pill on Home to reveal amounts",
         currencyLabel = "Currency Symbol",
@@ -550,16 +568,25 @@ fun buildWhatsAppReminderUrl(
     partyName: String,
     amount: Double,
     shopName: String,
+    proprietorName: String = "",
+    shopAddress: String = "",
+    ownerPhone: String = "",
     currencySymbol: String = "৳"
 ): String {
     val normalized = normalizeBdPhone(phone)
     val absAmt = formatTaka(abs(amount), useBanglaDigits = false, includeSymbol = true, currencySymbol = currencySymbol)
+    val footer = buildString {
+        append(shopName.trim())
+        if (shopAddress.isNotBlank()) append("\n${shopAddress.trim()}")
+        if (proprietorName.isNotBlank()) append("\nপ্রোপাইটর: ${proprietorName.trim()}")
+        if (ownerPhone.isNotBlank()) append("\nমোবাইল: ${ownerPhone.trim()}")
+    }
     val message = if (amount > 0) {
-        "আসসালামু আলাইকুম $partyName, $shopName-এ আপনার কাছে বর্তমান বকেয়া $absAmt। সুবিধামতো পরিশোধ করলে কৃতজ্ঞ থাকবো। ধন্যবাদ!"
+        "আসসালামু আলাইকুম $partyName,\n$shopName-এ আপনার কাছে বর্তমান বকেয়া $absAmt। সুবিধামতো পরিশোধ করলে কৃতজ্ঞ থাকবো। ধন্যবাদ!\n\n— $footer"
     } else if (amount < 0) {
-        "আসসালামু আলাইকুম $partyName, $shopName থেকে আপনার পাওনা হিসাব $absAmt। শীঘ্রই পরিশোধ করা হবে ইনশাআল্লাহ।"
+        "আসসালামু আলাইকুম $partyName,\n$shopName থেকে আপনার পাওনা হিসাব $absAmt। শীঘ্রই পরিশোধ করা হবে ইনশাআল্লাহ।\n\n— $footer"
     } else {
-        "আসসালামু আলাইকুম $partyName, $shopName-এ আপনার হিসাব বর্তমানে সম্পূর্ণ পরিশোধিত আছে। ধন্যবাদ!"
+        "আসসালামু আলাইকুম $partyName,\n$shopName-এ আপনার হিসাব বর্তমানে সম্পূর্ণ পরিশোধিত আছে। ধন্যবাদ!\n\n— $footer"
     }
     val encoded = URLEncoder.encode(message, "UTF-8")
     return "https://wa.me/$normalized?text=$encoded"

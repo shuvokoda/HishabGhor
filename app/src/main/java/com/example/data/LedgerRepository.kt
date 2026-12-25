@@ -120,6 +120,10 @@ class LedgerRepository(
 
     suspend fun setShopName(name: String) = prefs.setShopName(name)
 
+    suspend fun setProprietorName(name: String) = prefs.setProprietorName(name)
+
+    suspend fun setShopAddress(address: String) = prefs.setShopAddress(address)
+
     suspend fun setOwnerPhone(phone: String) = prefs.setOwnerPhone(phone)
 
     suspend fun saveDeletePin(rawPin: String) = prefs.saveDeletePin(rawPin)
@@ -140,7 +144,15 @@ class LedgerRepository(
         val parties = dao.getAllPartiesOnce()
         val transactions = dao.getAllTransactionsOnce()
         val cashbook = dao.getAllCashbookOnce()
-        return BackupUtils.buildJsonBackup(currentPrefs.shopName, parties, transactions, cashbook)
+        return BackupUtils.buildJsonBackup(
+            shopName = currentPrefs.shopName,
+            proprietorName = currentPrefs.proprietorName,
+            shopAddress = currentPrefs.shopAddress,
+            ownerPhone = currentPrefs.ownerPhone,
+            parties = parties,
+            transactions = transactions,
+            cashbook = cashbook
+        )
     }
 
     suspend fun exportCsv(): String {
@@ -148,7 +160,15 @@ class LedgerRepository(
         val parties = dao.getAllPartiesOnce()
         val transactions = dao.getAllTransactionsOnce()
         val cashbook = dao.getAllCashbookOnce()
-        return BackupUtils.buildCsvExport(currentPrefs.shopName, parties, transactions, cashbook)
+        return BackupUtils.buildCsvExport(
+            shopName = currentPrefs.shopName,
+            proprietorName = currentPrefs.proprietorName,
+            shopAddress = currentPrefs.shopAddress,
+            ownerPhone = currentPrefs.ownerPhone,
+            parties = parties,
+            transactions = transactions,
+            cashbook = cashbook
+        )
     }
 
     suspend fun importJsonBackup(jsonString: String): BackupUtils.ImportResult {
@@ -157,6 +177,15 @@ class LedgerRepository(
         dao.replaceAllData(parsed.parties, parsed.transactions, parsed.cashbook)
         if (parsed.shopName.isNotBlank()) {
             prefs.setShopName(parsed.shopName)
+        }
+        if (parsed.proprietorName.isNotBlank()) {
+            prefs.setProprietorName(parsed.proprietorName)
+        }
+        if (parsed.shopAddress.isNotBlank()) {
+            prefs.setShopAddress(parsed.shopAddress)
+        }
+        if (parsed.ownerPhone.isNotBlank()) {
+            prefs.setOwnerPhone(parsed.ownerPhone)
         }
         prefs.markSeeded()
         return BackupUtils.ImportResult.Success(

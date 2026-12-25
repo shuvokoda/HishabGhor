@@ -28,6 +28,8 @@ data class UserPreferences(
     val language: AppLanguage = AppLanguage.BN,
     val useBanglaDigits: Boolean = false,
     val shopName: String = "আমার হিসাব স্টোর",
+    val proprietorName: String = "",
+    val shopAddress: String = "",
     val ownerPhone: String = "",
     val isSeeded: Boolean = false,
     val deletePinHash: String = "",
@@ -45,6 +47,8 @@ class PreferencesRepository(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("language")
         val USE_BANGLA_DIGITS = booleanPreferencesKey("use_bangla_digits")
         val SHOP_NAME = stringPreferencesKey("shop_name")
+        val PROPRIETOR_NAME = stringPreferencesKey("proprietor_name")
+        val SHOP_ADDRESS = stringPreferencesKey("shop_address")
         val OWNER_PHONE = stringPreferencesKey("owner_phone")
         val IS_SEEDED = booleanPreferencesKey("is_seeded")
         val DELETE_PIN_HASH = stringPreferencesKey("delete_pin_hash")
@@ -60,6 +64,8 @@ class PreferencesRepository(private val context: Context) {
             language = if (langCode == AppLanguage.EN.code) AppLanguage.EN else AppLanguage.BN,
             useBanglaDigits = prefs[Keys.USE_BANGLA_DIGITS] ?: false,
             shopName = prefs[Keys.SHOP_NAME]?.takeIf { it.isNotBlank() } ?: "আমার হিসাব স্টোর",
+            proprietorName = prefs[Keys.PROPRIETOR_NAME].orEmpty(),
+            shopAddress = prefs[Keys.SHOP_ADDRESS].orEmpty(),
             ownerPhone = prefs[Keys.OWNER_PHONE].orEmpty(),
             isSeeded = prefs[Keys.IS_SEEDED] ?: false,
             deletePinHash = prefs[Keys.DELETE_PIN_HASH].orEmpty(),
@@ -82,6 +88,14 @@ class PreferencesRepository(private val context: Context) {
         context.hishabDataStore.edit {
             it[Keys.SHOP_NAME] = name.trim().ifEmpty { "আমার হিসাব স্টোর" }
         }
+    }
+
+    suspend fun setProprietorName(name: String) {
+        context.hishabDataStore.edit { it[Keys.PROPRIETOR_NAME] = name.trim() }
+    }
+
+    suspend fun setShopAddress(address: String) {
+        context.hishabDataStore.edit { it[Keys.SHOP_ADDRESS] = address.trim() }
     }
 
     suspend fun setOwnerPhone(phone: String) {

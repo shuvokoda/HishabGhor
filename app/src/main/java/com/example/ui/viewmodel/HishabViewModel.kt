@@ -45,6 +45,8 @@ data class HishabUiState(
     val language: AppLanguage = AppLanguage.BN,
     val useBanglaDigits: Boolean = false,
     val shopName: String = "আমার হিসাব স্টোর",
+    val proprietorName: String = "",
+    val shopAddress: String = "",
     val ownerPhone: String = "",
     val deletePinHash: String = "",
     val deletePinEnabled: Boolean = false,
@@ -188,6 +190,8 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
             language = prefs.language,
             useBanglaDigits = prefs.useBanglaDigits,
             shopName = prefs.shopName,
+            proprietorName = prefs.proprietorName,
+            shopAddress = prefs.shopAddress,
             ownerPhone = prefs.ownerPhone,
             deletePinHash = prefs.deletePinHash,
             deletePinEnabled = prefs.deletePinEnabled,
@@ -242,10 +246,12 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repository.setUseBanglaDigits(enabled) }
     }
 
-    fun setShopProfile(name: String, phone: String) {
+    fun setShopProfile(name: String, proprietor: String, address: String, phone: String) {
         val strings = currentStrings()
         viewModelScope.launch {
             repository.setShopName(name)
+            repository.setProprietorName(proprietor)
+            repository.setShopAddress(address)
             repository.setOwnerPhone(phone)
             _toastEvents.tryEmit(strings.toastSaved)
         }

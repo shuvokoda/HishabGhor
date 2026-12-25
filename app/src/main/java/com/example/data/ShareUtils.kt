@@ -27,11 +27,25 @@ object ShareUtils {
     private fun csvEscape(value: String): String =
         "\"${value.replace("\"", "\"\"")}\""
 
+    fun buildBusinessHeaderLines(
+        shopName: String,
+        proprietorName: String,
+        shopAddress: String,
+        ownerPhone: String
+    ): List<String> = buildList {
+        add(shopName.trim())
+        if (shopAddress.isNotBlank()) add(shopAddress.trim())
+        if (proprietorName.isNotBlank()) add("প্রোপাইটর: ${proprietorName.trim()}")
+        if (ownerPhone.isNotBlank()) add("মোবাইল: ${ownerPhone.trim()}")
+    }
+
     fun buildTransactionReceiptText(
         partyName: String,
         tx: TransactionEntity,
         runningBalance: Double,
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
         ownerPhone: String,
         currencySymbol: String,
         useBanglaDigits: Boolean
@@ -45,8 +59,12 @@ object ShareUtils {
             else -> "পরিশোধিত (৳0)"
         }
         return buildString {
-            appendLine("🧾 $shopName — ডিজিটাল রিসিট")
+            appendLine("🧾 $shopName")
+            if (shopAddress.isNotBlank()) appendLine("📍 ${shopAddress.trim()}")
+            if (proprietorName.isNotBlank()) appendLine("👤 প্রোপাইটর: ${proprietorName.trim()}")
+            if (ownerPhone.isNotBlank()) appendLine("📞 ${ownerPhone.trim()}")
             appendLine("━━━━━━━━━━━━━━")
+            appendLine("ডিজিটাল লেনদেন রিসিট")
             appendLine("পার্টি: $partyName")
             appendLine("ধরন: $typeLabel")
             appendLine("টাকা: $amtStr")
@@ -54,7 +72,6 @@ object ShareUtils {
             appendLine("সময়: $dateStr")
             appendLine("বর্তমান হিসাব: $balStr")
             appendLine("━━━━━━━━━━━━━━")
-            if (ownerPhone.isNotBlank()) appendLine("যোগাযোগ: $ownerPhone")
             append("— আমার হিসাব (Amar Hisab) অ্যাপে তৈরি")
         }
     }
@@ -63,6 +80,8 @@ object ShareUtils {
         summary: PartySummary,
         ledgerRows: List<LedgerRow>,
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
         ownerPhone: String,
         currencySymbol: String,
         useBanglaDigits: Boolean
@@ -75,6 +94,10 @@ object ShareUtils {
         }
         return buildString {
             appendLine("📒 $shopName — হিসাব বিবরণী")
+            if (shopAddress.isNotBlank()) appendLine("📍 ${shopAddress.trim()}")
+            if (proprietorName.isNotBlank()) appendLine("👤 প্রোপাইটর: ${proprietorName.trim()}")
+            if (ownerPhone.isNotBlank()) appendLine("📞 ${ownerPhone.trim()}")
+            appendLine("━━━━━━━━━━━━━━━━━━")
             appendLine("পার্টি: ${summary.party.name}")
             if (summary.party.phone.isNotBlank()) appendLine("মোবাইল: ${summary.party.phone}")
             appendLine("তারিখ: ${dateFmt.format(Date())}")
@@ -96,7 +119,6 @@ object ShareUtils {
                 }
             }
             appendLine("━━━━━━━━━━━━━━━━━━")
-            if (ownerPhone.isNotBlank()) appendLine("দোকান ফোন: $ownerPhone")
             append("— আমার হিসাব (Amar Hisab) ডিজিটাল খাতা")
         }
     }
@@ -104,12 +126,17 @@ object ShareUtils {
     fun buildPartyCsv(
         summary: PartySummary,
         ledgerRows: List<LedgerRow>,
-        shopName: String
+        shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
+        ownerPhone: String = ""
     ): String {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val sb = StringBuilder()
         sb.append('\uFEFF') // UTF-8 BOM for Google Sheets & Excel Bangla support
-        sb.appendLine("Amar Hisab - ${csvEscape(shopName)} - ${csvEscape(summary.party.name)}")
+        val meta = buildBusinessHeaderLines(shopName, proprietorName, shopAddress, ownerPhone)
+            .joinToString(" | ")
+        sb.appendLine("${csvEscape(meta)} - Party: ${csvEscape(summary.party.name)}")
         sb.appendLine("Date,Type,Amount (BDT),Running Balance (BDT),Status,Note")
         ledgerRows.forEach { row ->
             val tx = row.transaction
@@ -135,6 +162,8 @@ object ShareUtils {
 
     fun buildFullShopStatementText(
         shopName: String,
+        proprietorName: String = "",
+        shopAddress: String = "",
         ownerPhone: String,
         dashboard: DashboardSummary,
         cashbook: CashbookSummary,
@@ -145,8 +174,10 @@ object ShareUtils {
         val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US)
         return buildString {
             appendLine("📘 $shopName — পূর্ণাঙ্গ হিসাব রিপোর্ট")
+            if (shopAddress.isNotBlank()) appendLine("📍 ${shopAddress.trim()}")
+            if (proprietorName.isNotBlank()) appendLine("👤 প্রোপাইটর: ${proprietorName.trim()}")
+            if (ownerPhone.isNotBlank()) appendLine("📞 ${ownerPhone.trim()}")
             appendLine("তৈরির সময়: ${dateFmt.format(Date())}")
-            if (ownerPhone.isNotBlank()) appendLine("ফোন: $ownerPhone")
             appendLine("━━━━━━━━━━━━━━━━━━")
             appendLine("মোট পাবো: ${formatTaka(dashboard.totalReceivable, useBanglaDigits, currencySymbol = currencySymbol)}")
             appendLine("মোট দিবো: ${formatTaka(dashboard.totalPayable, useBanglaDigits, currencySymbol = currencySymbol)}")
