@@ -53,13 +53,22 @@ import com.example.ui.components.TransactionBottomSheet
 import com.example.ui.screens.CustomerLedgerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PartyDirectoryScreen
+import com.example.ui.screens.RecycleBinScreen
 import com.example.ui.screens.ReportsScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.strings.stringsFor
 import com.example.ui.theme.HishabTheme
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.HishabViewModel
 import com.example.ui.viewmodel.MainTab
 import kotlinx.coroutines.launch
+
+private enum class RootDestination {
+    MAIN_TABS,
+    LEDGER,
+    SETTINGS,
+    RECYCLE_BIN
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +104,7 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
     var editingParty by remember { mutableStateOf<PartyEntity?>(null) }
     var quickEntryInitialType by remember { mutableStateOf<CashbookType?>(null) }
     var txSheetType by remember { mutableStateOf<TxType?>(null) }
+    var txSheetInitialNote by remember { mutableStateOf("") }
 
     // SAF Launchers (Zero storage permissions required!)
     val csvCreateLauncher = rememberLauncherForActivityResult(
@@ -181,36 +191,184 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                         .windowInsetsPadding(WindowInsets.statusBars)
                 ) {
                     val selectedParty = state.selectedPartySummary
+                    val rootDestination = when {
+                        state.showRecycleBin -> RootDestination.RECYCLE_BIN
+                        state.showSettings -> RootDestination.SETTINGS
+                        selectedParty != null -> RootDestination.LEDGER
+                        else -> RootDestination.MAIN_TABS
+                    }
 
                     AnimatedContent(
-                        targetState = selectedParty != null,
+                        targetState = rootDestination,
                         transitionSpec = {
-                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                            fadeIn(tween(200)) togetherWith fadeOut(tween(160))
                         },
                         label = "rootTransition"
-                    ) { isInLedger ->
-                        if (isInLedger && selectedParty != null) {
-                            CustomerLedgerScreen(
-                                summary = selectedParty,
-                                ledgerRows = state.selectedPartyLedger,
+                    ) { destination ->
+                        when (destination) {
+                            RootDestination.RECYCLE_BIN -> RecycleBinScreen(
+                                trashItems = state.trashItems,
+                                strings = strings,
+                                useBanglaDigits = state.useBanglaDigits,
+                                currencySymbol = state.currencySymbol,
+                                isPinProtected = state.isDeletePinActive,
+                                savedPinHash = state.deletePinHash,
+                                onBack = viewModel::closeRecycleBin,
+                                onRestore = viewModel::restoreTrashItem,
+                                onDeleteForever = viewModel::permanentlyDeleteTrashItem,
+                                onEmptyTrash = viewModel::emptyRecycleBin
+                            )
+
+                            RootDestination.SETTINGS -> SettingsScreen(
+                                strings = strings,
+                                language = state.language,
+                                useBanglaDigits = state.useBanglaDigits,
+                                currencySymbol = state.currencySymbol,
                                 shopName = state.shopName,
                                 proprietorName = state.proprietorName,
                                 shopAddress = state.shopAddress,
                                 ownerPhone = state.ownerPhone,
-                                currencySymbol = state.currencySymbol,
-                                strings = strings,
-                                useBanglaDigits = state.useBanglaDigits,
+                                hideBalanceByDefault = state.hideBalanceByDefault,
+                                partySortMode = state.partySortMode,
                                 isPinProtected = state.isDeletePinActive,
                                 savedPinHash = state.deletePinHash,
-                                onBack = viewModel::closePartyLedger,
-                                onOpenTransactionSheet = { type -> txSheetType = type },
-                                onEditPartyClick = { party -> editingParty = party },
-                                onDeleteParty = viewModel::deleteParty,
-                                onDeleteTransaction = viewModel::deleteTransaction,
-                                onToast = viewModel::emitMessage
+                                trashCount = state.trashItems.size,
+                                reportPeriod = state.reportPeriod,
+                                dashboard = state.dashboard,
+                                todayCashbook = state.todayCashbook,
+                                monthCashbook = state.monthCashbook,
+                                allPartySummaries = state.allPartySummaries,
+                                onBack = viewModel::closeSettings,
+                                onToggleLanguage = viewModel::toggleLanguage,
+                                onOpenRecycleBin = viewModel::openRecycleBin,
+                                onToggleBanglaDigits = viewModel::setUseBanglaDigits,
+                                onToggleHideBalanceByDefault = viewModel::setHideBalanceByDefault,
+                                onSelectCurrencySymbol = viewModel::setCurrencySymbol,
+                                onSelectSortMode = viewModel::setPartySortMode,
+                                onSaveShopProfile = viewModel::setShopProfile,
+                                onSaveDeletePin = viewModel::saveDeletePin,
+                                onRemoveDeletePin = viewModel::removeDeletePin,
+                                onExportCsv = {
+                                    csvCreateLauncher.launch("AmarHisab_Ledger_${System.currentTimeMillis()}.csv")
+                                },
+                                onShareToGoogleSheets = {
+                                    scope.launch {
+                                        val csv = viewModel.generateCsvExport()
+                                        ShareUtils.shareCsvFile(
+                                            context = context,
+                                            fileName = "AmarHisab_Full_Ledger_${System.currentTimeMillis()}.csv",
+                                            csvContent = csv,
+                                            chooserTitle = if (strings.isBangla) "Google Sheets / Drive নির্বাচন করুন" else "Choose Google Sheets / Drive"
+                                        )
+                                    }
+                                },
+                                onShareToGoogleDocs = {
+                                    val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
+                                        state.todayCashbook
+                                    } else {
+                                        state.monthCashbook
+                                    }
+                                    val text = ShareUtils.buildFullShopStatementText(
+                                        shopName = state.shopName,
+                                        proprietorName = state.proprietorName,
+                                        shopAddress = state.shopAddress,
+                                        ownerPhone = state.ownerPhone,
+                                        dashboard = state.dashboard,
+                                        cashbook = cb,
+                                        summaries = state.allPartySummaries,
+                                        currencySymbol = state.currencySymbol,
+                                        useBanglaDigits = state.useBanglaDigits
+                                    )
+                                    ShareUtils.shareToGoogleDocs(
+                                        context = context,
+                                        title = "AmarHisab_Full_Report",
+                                        contentText = text,
+                                        chooserTitle = if (strings.isBangla) "Google Docs / Drive নির্বাচন করুন" else "Choose Google Docs / Drive"
+                                    )
+                                },
+                                onShareSummaryWhatsApp = {
+                                    val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
+                                        state.todayCashbook
+                                    } else {
+                                        state.monthCashbook
+                                    }
+                                    val text = ShareUtils.buildFullShopStatementText(
+                                        shopName = state.shopName,
+                                        proprietorName = state.proprietorName,
+                                        shopAddress = state.shopAddress,
+                                        ownerPhone = state.ownerPhone,
+                                        dashboard = state.dashboard,
+                                        cashbook = cb,
+                                        summaries = state.allPartySummaries,
+                                        currencySymbol = state.currencySymbol,
+                                        useBanglaDigits = state.useBanglaDigits
+                                    )
+                                    ShareUtils.sharePlainText(
+                                        context = context,
+                                        text = text,
+                                        title = "${state.shopName} — আমার হিসাব রিপোর্ট",
+                                        targetPackage = "com.whatsapp"
+                                    )
+                                },
+                                onBackupJson = {
+                                    jsonBackupLauncher.launch("AmarHisab_Backup_${System.currentTimeMillis()}.json")
+                                },
+                                onRestoreJson = {
+                                    jsonRestoreLauncher.launch(arrayOf("application/json", "*/*"))
+                                },
+                                onPrintReceipt = {
+                                    val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
+                                        state.todayCashbook
+                                    } else {
+                                        state.monthCashbook
+                                    }
+                                    BackupUtils.printReceiptStatement(
+                                        context = context,
+                                        shopName = state.shopName,
+                                        proprietorName = state.proprietorName,
+                                        shopAddress = state.shopAddress,
+                                        ownerPhone = state.ownerPhone,
+                                        currencySymbol = state.currencySymbol,
+                                        totalReceivable = state.dashboard.totalReceivable,
+                                        totalPayable = state.dashboard.totalPayable,
+                                        cashIn = cb.cashIn,
+                                        cashOut = cb.cashOut,
+                                        summaries = state.allPartySummaries
+                                    )
+                                },
+                                onResetDemoData = viewModel::resetToDemoData
                             )
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize()) {
+
+                            RootDestination.LEDGER -> if (selectedParty != null) {
+                                CustomerLedgerScreen(
+                                    summary = selectedParty,
+                                    ledgerRows = state.selectedPartyLedger,
+                                    shopName = state.shopName,
+                                    proprietorName = state.proprietorName,
+                                    shopAddress = state.shopAddress,
+                                    ownerPhone = state.ownerPhone,
+                                    currencySymbol = state.currencySymbol,
+                                    strings = strings,
+                                    useBanglaDigits = state.useBanglaDigits,
+                                    isPinProtected = state.isDeletePinActive,
+                                    savedPinHash = state.deletePinHash,
+                                    onBack = viewModel::closePartyLedger,
+                                    onOpenTransactionSheet = { type ->
+                                        txSheetInitialNote = ""
+                                        txSheetType = type
+                                    },
+                                    onOpenMfsPaymentTx = { notePrefix ->
+                                        txSheetInitialNote = notePrefix
+                                        txSheetType = TxType.GAVE
+                                    },
+                                    onEditPartyClick = { party -> editingParty = party },
+                                    onDeleteParty = viewModel::deleteParty,
+                                    onDeleteTransaction = viewModel::deleteTransaction,
+                                    onToast = viewModel::emitMessage
+                                )
+                            }
+
+                            RootDestination.MAIN_TABS -> Box(modifier = Modifier.fillMaxSize()) {
                                 AnimatedContent(
                                     targetState = state.activeTab,
                                     transitionSpec = {
@@ -226,12 +384,14 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                                             useBanglaDigits = state.useBanglaDigits,
                                             currencySymbol = state.currencySymbol,
                                             isPinProtected = state.isDeletePinActive,
+                                            settingsBadgeCount = state.trashItems.size,
                                             balancesHidden = balancesHidden,
                                             dashboard = state.dashboard,
                                             searchQuery = state.searchQuery,
                                             activeFilter = state.homeFilter,
                                             parties = state.filteredHomeParties,
                                             onToggleLanguage = viewModel::toggleLanguage,
+                                            onOpenSettings = viewModel::openSettings,
                                             onToggleBalancesHidden = { balancesHidden = !balancesHidden },
                                             onQuickAddParty = { showAddPartySheet = true },
                                             onQuickCashSale = { quickEntryInitialType = CashbookType.SALE },
@@ -261,118 +421,18 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                                             language = state.language,
                                             useBanglaDigits = state.useBanglaDigits,
                                             currencySymbol = state.currencySymbol,
-                                            shopName = state.shopName,
-                                            proprietorName = state.proprietorName,
-                                            shopAddress = state.shopAddress,
-                                            ownerPhone = state.ownerPhone,
-                                            hideBalanceByDefault = state.hideBalanceByDefault,
-                                            partySortMode = state.partySortMode,
                                             isPinProtected = state.isDeletePinActive,
                                             savedPinHash = state.deletePinHash,
+                                            trashCount = state.trashItems.size,
                                             reportPeriod = state.reportPeriod,
                                             dashboard = state.dashboard,
                                             todayCashbook = state.todayCashbook,
                                             monthCashbook = state.monthCashbook,
                                             allPartySummaries = state.allPartySummaries,
                                             onToggleLanguage = viewModel::toggleLanguage,
+                                            onOpenSettings = viewModel::openSettings,
                                             onSelectPeriod = viewModel::selectReportPeriod,
-                                            onToggleBanglaDigits = viewModel::setUseBanglaDigits,
-                                            onToggleHideBalanceByDefault = viewModel::setHideBalanceByDefault,
-                                            onSelectCurrencySymbol = viewModel::setCurrencySymbol,
-                                            onSelectSortMode = viewModel::setPartySortMode,
-                                            onSaveShopProfile = viewModel::setShopProfile,
-                                            onSaveDeletePin = viewModel::saveDeletePin,
-                                            onRemoveDeletePin = viewModel::removeDeletePin,
-                                            onDeleteCashbookEntry = viewModel::deleteCashbookEntry,
-                                            onExportCsv = {
-                                                csvCreateLauncher.launch("AmarHisab_Ledger_${System.currentTimeMillis()}.csv")
-                                            },
-                                            onShareToGoogleSheets = {
-                                                scope.launch {
-                                                    val csv = viewModel.generateCsvExport()
-                                                    ShareUtils.shareCsvFile(
-                                                        context = context,
-                                                        fileName = "AmarHisab_Full_Ledger_${System.currentTimeMillis()}.csv",
-                                                        csvContent = csv,
-                                                        chooserTitle = if (strings.isBangla) "Google Sheets / Drive নির্বাচন করুন" else "Choose Google Sheets / Drive"
-                                                    )
-                                                }
-                                            },
-                                            onShareToGoogleDocs = {
-                                                val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
-                                                    state.todayCashbook
-                                                } else {
-                                                    state.monthCashbook
-                                                }
-                                                val text = ShareUtils.buildFullShopStatementText(
-                                                    shopName = state.shopName,
-                                                    proprietorName = state.proprietorName,
-                                                    shopAddress = state.shopAddress,
-                                                    ownerPhone = state.ownerPhone,
-                                                    dashboard = state.dashboard,
-                                                    cashbook = cb,
-                                                    summaries = state.allPartySummaries,
-                                                    currencySymbol = state.currencySymbol,
-                                                    useBanglaDigits = state.useBanglaDigits
-                                                )
-                                                ShareUtils.shareToGoogleDocs(
-                                                    context = context,
-                                                    title = "AmarHisab_Full_Report",
-                                                    contentText = text,
-                                                    chooserTitle = if (strings.isBangla) "Google Docs / Drive নির্বাচন করুন" else "Choose Google Docs / Drive"
-                                                )
-                                            },
-                                            onShareSummaryWhatsApp = {
-                                                val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
-                                                    state.todayCashbook
-                                                } else {
-                                                    state.monthCashbook
-                                                }
-                                                val text = ShareUtils.buildFullShopStatementText(
-                                                    shopName = state.shopName,
-                                                    proprietorName = state.proprietorName,
-                                                    shopAddress = state.shopAddress,
-                                                    ownerPhone = state.ownerPhone,
-                                                    dashboard = state.dashboard,
-                                                    cashbook = cb,
-                                                    summaries = state.allPartySummaries,
-                                                    currencySymbol = state.currencySymbol,
-                                                    useBanglaDigits = state.useBanglaDigits
-                                                )
-                                                ShareUtils.sharePlainText(
-                                                    context = context,
-                                                    text = text,
-                                                    title = "${state.shopName} — আমার হিসাব রিপোর্ট",
-                                                    targetPackage = "com.whatsapp"
-                                                )
-                                            },
-                                            onBackupJson = {
-                                                jsonBackupLauncher.launch("AmarHisab_Backup_${System.currentTimeMillis()}.json")
-                                            },
-                                            onRestoreJson = {
-                                                jsonRestoreLauncher.launch(arrayOf("application/json", "*/*"))
-                                            },
-                                            onPrintReceipt = {
-                                                val cb = if (state.reportPeriod == ReportPeriod.TODAY) {
-                                                    state.todayCashbook
-                                                } else {
-                                                    state.monthCashbook
-                                                }
-                                                BackupUtils.printReceiptStatement(
-                                                    context = context,
-                                                    shopName = state.shopName,
-                                                    proprietorName = state.proprietorName,
-                                                    shopAddress = state.shopAddress,
-                                                    ownerPhone = state.ownerPhone,
-                                                    currencySymbol = state.currencySymbol,
-                                                    totalReceivable = state.dashboard.totalReceivable,
-                                                    totalPayable = state.dashboard.totalPayable,
-                                                    cashIn = cb.cashIn,
-                                                    cashOut = cb.cashOut,
-                                                    summaries = state.allPartySummaries
-                                                )
-                                            },
-                                            onResetDemoData = viewModel::resetToDemoData
+                                            onDeleteCashbookEntry = viewModel::deleteCashbookEntry
                                         )
                                     }
                                 }
@@ -434,9 +494,13 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
         TransactionBottomSheet(
             partyName = selectedParty.name,
             initialType = activeTxType,
+            initialNote = txSheetInitialNote,
             strings = strings,
             useBanglaDigits = state.useBanglaDigits,
-            onDismiss = { txSheetType = null },
+            onDismiss = {
+                txSheetType = null
+                txSheetInitialNote = ""
+            },
             onSave = { type, amount, note, timestamp, sendOnWhatsApp ->
                 viewModel.addTransaction(selectedParty.id, type, amount, note, timestamp)
                 if (sendOnWhatsApp) {

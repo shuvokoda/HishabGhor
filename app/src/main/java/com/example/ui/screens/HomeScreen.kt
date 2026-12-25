@@ -81,12 +81,14 @@ fun HomeScreen(
     useBanglaDigits: Boolean,
     currencySymbol: String,
     isPinProtected: Boolean,
+    settingsBadgeCount: Int = 0,
     balancesHidden: Boolean,
     dashboard: DashboardSummary,
     searchQuery: String,
     activeFilter: HomeFilter,
     parties: List<PartySummary>,
     onToggleLanguage: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     onToggleBalancesHidden: () -> Unit,
     onQuickAddParty: () -> Unit,
     onQuickCashSale: () -> Unit,
@@ -109,7 +111,9 @@ fun HomeScreen(
                 language = language,
                 subtitle = shopName,
                 isPinProtected = isPinProtected,
-                onToggleLanguage = onToggleLanguage
+                settingsBadgeCount = settingsBadgeCount,
+                onToggleLanguage = onToggleLanguage,
+                onOpenSettings = onOpenSettings
             )
         }
 

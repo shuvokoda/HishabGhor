@@ -81,6 +81,24 @@ data class CashbookEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+enum class TrashItemType {
+    PARTY,
+    TRANSACTION,
+    CASHBOOK
+}
+
+@Entity(tableName = "trash_items")
+data class TrashItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val itemType: TrashItemType,
+    val title: String,
+    val subtitle: String,
+    val amount: Double,
+    val itemCount: Int = 1,
+    val payloadJson: String,
+    val deletedAt: Long = System.currentTimeMillis()
+)
+
 /**
  * Computed balance convention:
  * Positive (> 0) => পাবো (Customer/Party owes us / Receivable)

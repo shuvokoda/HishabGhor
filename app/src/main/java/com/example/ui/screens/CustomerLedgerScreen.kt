@@ -30,7 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
@@ -73,6 +75,7 @@ import com.example.data.model.TxType
 import com.example.ui.components.DeletePinDialog
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MfsPaymentBottomSheet
 import com.example.ui.components.PartyAvatar
 import com.example.ui.components.PinDialogMode
 import com.example.ui.components.ShareOptionsBottomSheet
@@ -99,6 +102,7 @@ fun CustomerLedgerScreen(
     savedPinHash: String,
     onBack: () -> Unit,
     onOpenTransactionSheet: (TxType) -> Unit,
+    onOpenMfsPaymentTx: (String) -> Unit = {},
     onEditPartyClick: (PartyEntity) -> Unit,
     onDeleteParty: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
@@ -114,6 +118,7 @@ fun CustomerLedgerScreen(
 
     var showMenu by remember { mutableStateOf(false) }
     var showPartyShareSheet by remember { mutableStateOf(false) }
+    var showMfsPaymentSheet by remember { mutableStateOf(false) }
     var selectedRowForAction by remember { mutableStateOf<LedgerRow?>(null) }
     var showDeletePartyConfirm by remember { mutableStateOf(false) }
     var showPinForPartyDelete by remember { mutableStateOf(false) }
@@ -322,6 +327,50 @@ fun CustomerLedgerScreen(
                                     }
                                 )
                             }
+                        }
+                    }
+
+                    // Supplier-only sleek Mobile Banking Payment shortcut pill (bKash / Nagad / Rocket)
+                    if (party.type == PartyType.SUPPLIER) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFFE2136E), Color(0xFFD9531E), Color(0xFF8C3494))
+                                    )
+                                )
+                                .clickable { showMfsPaymentSheet = true }
+                                .padding(horizontal = 14.dp)
+                                .testTag("supplier_mfs_pay_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (strings.isBangla) "বিকাশ / নগদ / রকেট পেমেন্ট" else "Pay via bKash / Nagad / Rocket",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White
+                            )
                         }
                     }
                 }
@@ -576,6 +625,20 @@ fun CustomerLedgerScreen(
             customSubtitle = "${party.name} — ${strings.deletePartyConfirmTitle}",
             onDismiss = { showPinForPartyDelete = false },
             onVerified = { onDeleteParty(party.id) }
+        )
+    }
+
+    if (showMfsPaymentSheet) {
+        MfsPaymentBottomSheet(
+            supplierName = party.name,
+            supplierPhone = party.phone,
+            currentBalance = balance,
+            currencySymbol = currencySymbol,
+            strings = strings,
+            useBanglaDigits = useBanglaDigits,
+            onDismiss = { showMfsPaymentSheet = false },
+            onToast = onToast,
+            onRecordPaymentWithNote = { prefilledNote -> onOpenMfsPaymentTx(prefilledNote) }
         )
     }
 

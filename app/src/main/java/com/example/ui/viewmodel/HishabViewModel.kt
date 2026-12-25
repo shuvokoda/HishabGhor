@@ -19,6 +19,7 @@ import com.example.data.model.PartySummary
 import com.example.data.model.PartyType
 import com.example.data.model.ReportPeriod
 import com.example.data.model.TransactionEntity
+import com.example.data.model.TrashItemEntity
 import com.example.data.model.TxType
 import com.example.ui.strings.AppStrings
 import com.example.ui.strings.isSameDay
@@ -66,7 +67,10 @@ data class HishabUiState(
     val selectedPartySummary: PartySummary? = null,
     val selectedPartyLedger: List<LedgerRow> = emptyList(),
     val todayCashbook: CashbookSummary = CashbookSummary(0.0, 0.0, 0.0, emptyList()),
-    val monthCashbook: CashbookSummary = CashbookSummary(0.0, 0.0, 0.0, emptyList())
+    val monthCashbook: CashbookSummary = CashbookSummary(0.0, 0.0, 0.0, emptyList()),
+    val trashItems: List<TrashItemEntity> = emptyList(),
+    val showSettings: Boolean = false,
+    val showRecycleBin: Boolean = false
 ) {
     val isDeletePinActive: Boolean get() = deletePinEnabled && deletePinHash.isNotBlank()
 }
@@ -84,6 +88,8 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
     private val homeFilterFlow = MutableStateFlow(HomeFilter.ALL)
     private val directoryTabFlow = MutableStateFlow(PartyType.CUSTOMER)
     private val reportPeriodFlow = MutableStateFlow(ReportPeriod.TODAY)
+    private val showSettingsFlow = MutableStateFlow(false)
+    private val showRecycleBinFlow = MutableStateFlow(false)
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
@@ -94,30 +100,53 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val search: String,
         val filter: HomeFilter,
         val directoryTab: PartyType,
-        val reportPeriod: ReportPeriod
+        val reportPeriod: ReportPeriod,
+        val showSettings: Boolean,
+        val showRecycleBin: Boolean
     )
 
     private val controlStateFlow = combine(
         combine(activeTabFlow, selectedPartyIdFlow, searchQueryFlow) { t, id, q -> Triple(t, id, q) },
-        combine(homeFilterFlow, directoryTabFlow, reportPeriodFlow) { f, d, r -> Triple(f, d, r) }
-    ) { first, second ->
+        combine(homeFilterFlow, directoryTabFlow, reportPeriodFlow) { f, d, r -> Triple(f, d, r) },
+        combine(showSettingsFlow, showRecycleBinFlow) { s, b -> s to b }
+    ) { first, second, overlay ->
         UiControlState(
             tab = first.first,
             selectedPartyId = first.second,
             search = first.third,
             filter = second.first,
             directoryTab = second.second,
-            reportPeriod = second.third
+            reportPeriod = second.third,
+            showSettings = overlay.first,
+            showRecycleBin = overlay.second
         )
     }
 
-    val uiState: StateFlow<HishabUiState> = combine(
+    private data class LedgerBundle(
+        val parties: List<PartyEntity>,
+        val transactions: List<TransactionEntity>,
+        val cashbook: List<com.example.data.model.CashbookEntity>,
+        val trash: List<TrashItemEntity>
+    )
+
+    private val dataBundleFlow = combine(
         repository.allParties,
         repository.allTransactions,
         repository.allCashbook,
+        repository.allTrashItems
+    ) { parties, transactions, cashbook, trash ->
+        LedgerBundle(parties, transactions, cashbook, trash)
+    }
+
+    val uiState: StateFlow<HishabUiState> = combine(
+        dataBundleFlow,
         repository.preferences,
         controlStateFlow
-    ) { parties, transactions, cashbook, prefs, controls ->
+    ) { bundle, prefs, controls ->
+        val parties = bundle.parties
+        val transactions = bundle.transactions
+        val cashbook = bundle.cashbook
+        val trashItems = bundle.trash
         val now = System.currentTimeMillis()
         val txByParty = transactions.groupBy { it.partyId }
 
@@ -215,7 +244,10 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
             selectedPartySummary = selectedSummary,
             selectedPartyLedger = selectedLedger,
             todayCashbook = CashbookSummary(todayIn, todayOut, todayIn - todayOut, todayEntries),
-            monthCashbook = CashbookSummary(monthIn, monthOut, monthIn - monthOut, monthEntries)
+            monthCashbook = CashbookSummary(monthIn, monthOut, monthIn - monthOut, monthEntries),
+            trashItems = trashItems,
+            showSettings = controls.showSettings,
+            showRecycleBin = controls.showRecycleBin
         )
     }.stateIn(
         scope = viewModelScope,
@@ -236,6 +268,10 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
     fun selectHomeFilter(filter: HomeFilter) { homeFilterFlow.value = filter }
     fun selectDirectoryTab(type: PartyType) { directoryTabFlow.value = type }
     fun selectReportPeriod(period: ReportPeriod) { reportPeriodFlow.value = period }
+    fun openSettings() { showSettingsFlow.value = true; showRecycleBinFlow.value = false }
+    fun closeSettings() { showSettingsFlow.value = false; showRecycleBinFlow.value = false }
+    fun openRecycleBin() { showRecycleBinFlow.value = true }
+    fun closeRecycleBin() { showRecycleBinFlow.value = false }
 
     fun toggleLanguage() {
         val next = if (uiState.value.language == AppLanguage.BN) AppLanguage.EN else AppLanguage.BN
@@ -321,7 +357,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.deleteParty(partyId)
             if (selectedPartyIdFlow.value == partyId) selectedPartyIdFlow.value = null
-            _toastEvents.tryEmit(strings.toastDeleted)
+            _toastEvents.tryEmit(strings.toastMovedToTrash)
         }
     }
 
@@ -341,7 +377,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.deleteTransaction(txId)
-            _toastEvents.tryEmit(strings.toastDeleted)
+            _toastEvents.tryEmit(strings.toastMovedToTrash)
         }
     }
 
@@ -362,7 +398,31 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.deleteCashbookEntry(entryId)
-            _toastEvents.tryEmit(strings.toastDeleted)
+            _toastEvents.tryEmit(strings.toastMovedToTrash)
+        }
+    }
+
+    fun restoreTrashItem(item: TrashItemEntity) {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            val ok = repository.restoreTrashItem(item)
+            _toastEvents.tryEmit(if (ok) strings.toastRestoredFromTrash else strings.toastRestoreFailed)
+        }
+    }
+
+    fun permanentlyDeleteTrashItem(trashId: Long) {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            repository.permanentlyDeleteTrashItem(trashId)
+            _toastEvents.tryEmit(strings.toastPermanentlyDeleted)
+        }
+    }
+
+    fun emptyRecycleBin() {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            repository.emptyTrash()
+            _toastEvents.tryEmit(strings.toastTrashEmptied)
         }
     }
 

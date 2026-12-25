@@ -10,6 +10,7 @@ import androidx.room.Update
 import com.example.data.model.CashbookEntity
 import com.example.data.model.PartyEntity
 import com.example.data.model.TransactionEntity
+import com.example.data.model.TrashItemEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -24,6 +25,9 @@ interface LedgerDao {
 
     @Query("SELECT * FROM parties WHERE id = :partyId")
     fun observePartyById(partyId: Long): Flow<PartyEntity?>
+
+    @Query("SELECT * FROM parties WHERE id = :partyId LIMIT 1")
+    suspend fun getPartyByIdOnce(partyId: Long): PartyEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertParty(party: PartyEntity): Long
@@ -50,6 +54,12 @@ interface LedgerDao {
     @Query("SELECT * FROM transactions WHERE partyId = :partyId ORDER BY timestamp ASC, id ASC")
     fun observeTransactionsForParty(partyId: Long): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE partyId = :partyId ORDER BY timestamp ASC, id ASC")
+    suspend fun getTransactionsForPartyOnce(partyId: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE id = :txId LIMIT 1")
+    suspend fun getTransactionByIdOnce(txId: Long): TransactionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(tx: TransactionEntity): Long
 
@@ -75,8 +85,24 @@ interface LedgerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCashbookEntries(entries: List<CashbookEntity>)
 
+    @Query("SELECT * FROM cashbook WHERE id = :entryId LIMIT 1")
+    suspend fun getCashbookByIdOnce(entryId: Long): CashbookEntity?
+
     @Query("DELETE FROM cashbook WHERE id = :entryId")
     suspend fun deleteCashbookById(entryId: Long)
+
+    // Recycle Bin / Trash
+    @Query("SELECT * FROM trash_items ORDER BY deletedAt DESC, id DESC")
+    fun observeAllTrashItems(): Flow<List<TrashItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrashItem(item: TrashItemEntity): Long
+
+    @Query("DELETE FROM trash_items WHERE id = :trashId")
+    suspend fun deleteTrashItemById(trashId: Long)
+
+    @Query("DELETE FROM trash_items")
+    suspend fun clearTrashItems()
 
     // Bulk reset / restore
     @Query("DELETE FROM transactions")

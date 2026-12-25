@@ -63,6 +63,7 @@ import java.util.Calendar
 fun TransactionBottomSheet(
     partyName: String,
     initialType: TxType,
+    initialNote: String = "",
     strings: AppStrings,
     useBanglaDigits: Boolean,
     onDismiss: () -> Unit,
@@ -72,9 +73,9 @@ fun TransactionBottomSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var txType by remember { mutableStateOf(initialType) }
+    var txType by remember(initialType) { mutableStateOf(initialType) }
     var amountDigits by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var note by remember(initialNote) { mutableStateOf(initialNote) }
     var selectedTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sendReceiptOnWhatsApp by remember { mutableStateOf(false) }
 

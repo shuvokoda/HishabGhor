@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -97,7 +98,9 @@ fun HishabTopHeader(
     language: AppLanguage,
     subtitle: String? = null,
     isPinProtected: Boolean = false,
+    settingsBadgeCount: Int = 0,
     onToggleLanguage: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HishabTheme.colors
@@ -171,37 +174,77 @@ fun HishabTopHeader(
             }
         }
 
-        // Frosted Glass বাংলা / EN Toggle Pill
-        GlassCard(
-            shape = RoundedCornerShape(50),
-            alphaTop = 0.90f,
-            alphaBottom = 0.72f,
-            elevation = 4.dp,
-            modifier = Modifier
-                .height(48.dp)
-                .clickable(onClick = onToggleLanguage)
-                .testTag("language_toggle_button")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
+            // Frosted Glass বাংলা / EN Toggle Pill
+            GlassCard(
+                shape = RoundedCornerShape(50),
+                alphaTop = 0.90f,
+                alphaBottom = 0.72f,
+                elevation = 4.dp,
                 modifier = Modifier
                     .height(48.dp)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .clickable(onClick = onToggleLanguage)
+                    .testTag("language_toggle_button")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Translate,
-                    contentDescription = null,
-                    tint = colors.teal,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = if (language == AppLanguage.BN) "বাংলা / EN" else "EN / বাংলা",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = colors.tealDeep
+                Row(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Translate,
+                        contentDescription = null,
+                        tint = colors.teal,
+                        modifier = Modifier.size(16.dp)
                     )
-                )
+                    Text(
+                        text = if (language == AppLanguage.BN) "বাং/EN" else "EN/বাং",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = colors.tealDeep
+                        )
+                    )
+                }
+            }
+
+            if (onOpenSettings != null) {
+                Box(contentAlignment = Alignment.Center) {
+                    GlassCard(
+                        shape = CircleShape,
+                        alphaTop = 0.90f,
+                        alphaBottom = 0.72f,
+                        elevation = 4.dp,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable(onClick = onOpenSettings)
+                            .testTag("header_settings_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.matchParentSize()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = strings.settingsPanelTitle,
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                    if (settingsBadgeCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(colors.debit)
+                                .border(1.5.dp, Color.White, CircleShape)
+                        )
+                    }
+                }
             }
         }
     }
