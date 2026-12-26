@@ -1,5 +1,6 @@
 package com.example.ui.strings
 
+import com.example.AppConfig
 import com.example.data.model.AppLanguage
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -345,7 +346,7 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         confirmAction = "হ্যাঁ, নিশ্চিত",
         clearKey = "মুছুন",
         allClearLabel = "কোনো বাকি নেই",
-        aboutTitle = "আমার হিসাব v2.0",
+        aboutTitle = "আমার হিসাব v${AppConfig.CURRENT_VERSION}",
         aboutSub = "অফলাইন • পিন সুরক্ষিত • গ্লাস ইউআই",
         developerCredit = "Developed by Shuvo",
         reportsOnlyTitle = "হিসাব রিপোর্ট",
@@ -527,7 +528,7 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         confirmAction = "Yes, confirm",
         clearKey = "Clear",
         allClearLabel = "All settled",
-        aboutTitle = "Amar Hisab v2.0",
+        aboutTitle = "Amar Hisab v${AppConfig.CURRENT_VERSION}",
         aboutSub = "Offline • PIN Protected • Glass UI",
         developerCredit = "Developed by Shuvo",
         reportsOnlyTitle = "Financial Reports",
