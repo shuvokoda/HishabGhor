@@ -3,6 +3,8 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.AppConfig
+import com.example.data.AutoBackupManager
 import com.example.data.BackupUtils
 import com.example.data.LedgerRepository
 import com.example.data.UpdateCheckResult
@@ -28,6 +30,8 @@ import com.example.ui.strings.AppStrings
 import com.example.ui.strings.isSameDay
 import com.example.ui.strings.isSameMonth
 import com.example.ui.strings.stringsFor
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -74,7 +78,11 @@ data class HishabUiState(
     val monthCashbook: CashbookSummary = CashbookSummary(0.0, 0.0, 0.0, emptyList()),
     val trashItems: List<TrashItemEntity> = emptyList(),
     val showSettings: Boolean = false,
-    val showRecycleBin: Boolean = false
+    val showRecycleBin: Boolean = false,
+    val autoBackupFolderUri: String = "",
+    val lastAutoBackupAt: Long = 0L,
+    val lastAutoBackupParties: Int = 0,
+    val lastAutoBackupTxs: Int = 0
 ) {
     val isDeletePinActive: Boolean get() = deletePinEnabled && deletePinHash.isNotBlank()
 }
@@ -103,6 +111,8 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
+
+    private var autoBackupJob: Job? = null
 
     private data class UiControlState(
         val tab: MainTab,
@@ -257,7 +267,11 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
             monthCashbook = CashbookSummary(monthIn, monthOut, monthIn - monthOut, monthEntries),
             trashItems = trashItems,
             showSettings = controls.showSettings,
-            showRecycleBin = controls.showRecycleBin
+            showRecycleBin = controls.showRecycleBin,
+            autoBackupFolderUri = prefs.autoBackupFolderUri,
+            lastAutoBackupAt = prefs.lastAutoBackupAt,
+            lastAutoBackupParties = prefs.lastAutoBackupParties,
+            lastAutoBackupTxs = prefs.lastAutoBackupTxs
         )
     }.stateIn(
         scope = viewModelScope,
@@ -266,7 +280,10 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     init {
-        viewModelScope.launch { repository.ensureSeeded() }
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            scheduleAutoBackup()
+        }
         checkForUpdates(isManual = false)
     }
 
@@ -281,17 +298,55 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     is UpdateCheckResult.UpToDate -> {
                         if (isManual) {
-                            _toastEvents.tryEmit("আপনার অ্যাপটি একদম আপডেট আছে!")
+                            _toastEvents.tryEmit(
+                                if (currentStrings().isBangla) {
+                                    "আপনার অ্যাপটি একদম আপডেট আছে! (v${AppConfig.CURRENT_VERSION})"
+                                } else {
+                                    "Your app is up to date! (v${AppConfig.CURRENT_VERSION})"
+                                }
+                            )
                         }
                     }
-                    is UpdateCheckResult.OfflineOrError -> {
+                    is UpdateCheckResult.NoReleaseFound -> {
                         if (isManual) {
-                            val strings = currentStrings()
                             _toastEvents.tryEmit(
-                                if (strings.isBangla) {
-                                    "আপডেট চেক করা যায়নি — ইন্টারনেট সংযোগ পরীক্ষা করুন।"
+                                if (currentStrings().isBangla) {
+                                    "এখনো কোনো নতুন রিলিজ পাবলিশ করা হয়নি — আপনার অ্যাপটি সর্বশেষ সংস্করণে (v${AppConfig.CURRENT_VERSION}) আছে!"
                                 } else {
-                                    "Could not check for updates — check your internet."
+                                    "No GitHub release published yet — you're on v${AppConfig.CURRENT_VERSION}."
+                                }
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.RateLimited -> {
+                        if (isManual) {
+                            _toastEvents.tryEmit(
+                                if (currentStrings().isBangla) {
+                                    "গিটহাব সার্ভার এখন ব্যস্ত — কিছুক্ষণ পর আবার চেষ্টা করুন।"
+                                } else {
+                                    "GitHub server is busy — please try again shortly."
+                                }
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.NoInternet -> {
+                        if (isManual) {
+                            _toastEvents.tryEmit(
+                                if (currentStrings().isBangla) {
+                                    "ইন্টারনেট সংযোগ পাওয়া যায়নি — Wi-Fi বা মোবাইল ডেটা চালু করুন।"
+                                } else {
+                                    "No internet connection — please check Wi-Fi or mobile data."
+                                }
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.ServerError -> {
+                        if (isManual) {
+                            _toastEvents.tryEmit(
+                                if (currentStrings().isBangla) {
+                                    "আপডেট যাচাই করা যায়নি (কোড: ${result.code}) — একটু পরে চেষ্টা করুন।"
+                                } else {
+                                    "Could not verify update (code: ${result.code}) — try again later."
                                 }
                             )
                         }
@@ -299,6 +354,108 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } finally {
                 if (isManual) _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    private fun scheduleAutoBackup() {
+        autoBackupJob?.cancel()
+        autoBackupJob = viewModelScope.launch {
+            delay(600L)
+            performAutoBackupNow(showToast = false)
+        }
+    }
+
+    fun performAutoBackupNow(showToast: Boolean = true) {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            runCatching {
+                val (json, partyCount, txCount) = repository.getAutoBackupPayload()
+                val folderUri = repository.getStoredAutoBackupFolderUri()
+                val result = AutoBackupManager.saveBackup(
+                    context = getApplication(),
+                    jsonContent = json,
+                    externalFolderUriString = folderUri
+                )
+                if (result.internalSaved || result.externalFolderSaved) {
+                    repository.recordAutoBackupMeta(result.timestamp, partyCount, txCount)
+                }
+                if (showToast) {
+                    val msg = when {
+                        result.externalFolderSaved -> {
+                            if (strings.isBangla) "ফোন ও নির্বাচিত ফোল্ডারে অটো ব্যাকআপ সম্পন্ন!"
+                            else "Auto backup saved internally & to selected folder!"
+                        }
+                        result.internalSaved && folderUri.isNotBlank() -> {
+                            if (strings.isBangla) "অ্যাপের ভেতরে ব্যাকআপ হয়েছে (ফোল্ডার পারমিশন পুনরায় দিন)"
+                            else "Saved internally (please re-select backup folder)"
+                        }
+                        result.internalSaved -> {
+                            if (strings.isBangla) "নিরাপদ অটো ব্যাকআপ সম্পন্ন!"
+                            else "Safe auto backup completed!"
+                        }
+                        else -> {
+                            if (strings.isBangla) "ব্যাকআপ সংরক্ষণ করা যায়নি — আবার চেষ্টা করুন।"
+                            else "Could not save auto backup — please try again."
+                        }
+                    }
+                    _toastEvents.tryEmit(msg)
+                }
+            }.onFailure {
+                if (showToast) {
+                    _toastEvents.tryEmit(
+                        if (strings.isBangla) "ব্যাকআপ সংরক্ষণ করা যায়নি।"
+                        else "Failed to save backup."
+                    )
+                }
+            }
+        }
+    }
+
+    fun setAutoBackupFolder(uriString: String) {
+        viewModelScope.launch {
+            repository.setAutoBackupFolderUri(uriString)
+            performAutoBackupNow(showToast = true)
+        }
+    }
+
+    fun clearAutoBackupFolder() {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            repository.setAutoBackupFolderUri("")
+            _toastEvents.tryEmit(
+                if (strings.isBangla) "বাহ্যিক ব্যাকআপ ফোল্ডার সরানো হয়েছে (ভেতরের অটো ব্যাকআপ চালু থাকবে)"
+                else "External backup folder removed (internal auto-backup stays ON)"
+            )
+        }
+    }
+
+    fun restoreFromLatestAutoBackup() {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            val raw = AutoBackupManager.readLatestInternalBackup(getApplication())
+            if (raw.isNullOrBlank()) {
+                _toastEvents.tryEmit(
+                    if (strings.isBangla) "কোনো অটো ব্যাকআপ পাওয়া যায়নি।"
+                    else "No automatic backup found yet."
+                )
+                return@launch
+            }
+            when (val result = repository.importJsonBackup(raw)) {
+                is BackupUtils.ImportResult.Success -> {
+                    val msg = if (strings.isBangla) {
+                        "অটো ব্যাকআপ রিস্টোর সম্পন্ন: ${result.partyCount} পার্টি, ${result.txCount} লেনদেন"
+                    } else {
+                        "Auto backup restored: ${result.partyCount} parties, ${result.txCount} entries"
+                    }
+                    _toastEvents.tryEmit(msg)
+                }
+                is BackupUtils.ImportResult.Error -> {
+                    _toastEvents.tryEmit(
+                        if (strings.isBangla) "অটো ব্যাকআপ ফাইলটি পড়া যায়নি।"
+                        else "Could not read auto backup file."
+                    )
+                }
             }
         }
     }
@@ -337,6 +494,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
             repository.setProprietorName(proprietor)
             repository.setShopAddress(address)
             repository.setOwnerPhone(phone)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastSaved)
         }
     }
@@ -384,6 +542,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             repository.addParty(name, phone, type, openingBalance, openingIsReceivable, note)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastPartyAdded)
         }
     }
@@ -396,6 +555,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             repository.updateParty(party.copy(name = party.name.trim(), phone = party.phone.trim()))
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastPartyUpdated)
         }
     }
@@ -405,6 +565,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.deleteParty(partyId)
             if (selectedPartyIdFlow.value == partyId) selectedPartyIdFlow.value = null
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastMovedToTrash)
         }
     }
@@ -417,6 +578,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             repository.addTransaction(partyId, type, amount, note, timestamp)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastSaved)
         }
     }
@@ -425,6 +587,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.deleteTransaction(txId)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastMovedToTrash)
         }
     }
@@ -438,6 +601,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val defaultNote = if (type == CashbookType.SALE) strings.cashSaleTab else strings.dailyExpenseTab
         viewModelScope.launch {
             repository.addCashbookEntry(type = type, amount = amount, note = note.trim().ifEmpty { defaultNote })
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastCashbookSaved)
         }
     }
@@ -446,6 +610,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.deleteCashbookEntry(entryId)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastMovedToTrash)
         }
     }
@@ -454,6 +619,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             val ok = repository.restoreTrashItem(item)
+            if (ok) scheduleAutoBackup()
             _toastEvents.tryEmit(if (ok) strings.toastRestoredFromTrash else strings.toastRestoreFailed)
         }
     }
@@ -462,6 +628,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.permanentlyDeleteTrashItem(trashId)
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastPermanentlyDeleted)
         }
     }
@@ -470,6 +637,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         val strings = currentStrings()
         viewModelScope.launch {
             repository.emptyTrash()
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastTrashEmptied)
         }
     }
@@ -479,6 +647,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.resetToDemoData()
             selectedPartyIdFlow.value = null
+            scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastDemoReset)
         }
     }
@@ -491,6 +660,7 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             when (val result = repository.importJsonBackup(rawJson)) {
                 is BackupUtils.ImportResult.Success -> {
+                    scheduleAutoBackup()
                     val msg = if (strings.isBangla) {
                         "রিস্টোর সম্পন্ন: ${result.partyCount} পার্টি, ${result.txCount} লেনদেন"
                     } else {

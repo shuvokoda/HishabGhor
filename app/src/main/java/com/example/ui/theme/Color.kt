@@ -26,6 +26,8 @@ val CalmTealTint = Color(0xFFCFFAFE)
 val CalmTealSoft = Color(0xFFECFEFF)
 val UpdateAccentTeal = Color(0xFF0F766E)
 val UpdateAccentTealTint = Color(0xFFCCFBF1)
+val SwitchOffTrack = Color(0xFFCBD5E1)
+val SwitchOffBorder = Color(0xFF64748B)
 
 // Soft Aurora Ambient Canvas Blobs (behind frosted glass cards)
 val AuroraMintBlob = Color(0xFF6EE7B7)

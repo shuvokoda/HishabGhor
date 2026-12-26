@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -155,6 +156,18 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                     viewModel.restoreJsonBackup(content)
                 }
             }
+        }
+    }
+
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            viewModel.setAutoBackupFolder(uri.toString())
         }
     }
 
@@ -342,7 +355,15 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                                 },
                                 onResetDemoData = viewModel::resetToDemoData,
                                 isCheckingUpdate = isCheckingUpdate,
-                                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) }
+                                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) },
+                                autoBackupFolderUri = state.autoBackupFolderUri,
+                                lastAutoBackupAt = state.lastAutoBackupAt,
+                                lastAutoBackupParties = state.lastAutoBackupParties,
+                                lastAutoBackupTxs = state.lastAutoBackupTxs,
+                                onPickAutoBackupFolder = { autoBackupFolderLauncher.launch(null) },
+                                onClearAutoBackupFolder = viewModel::clearAutoBackupFolder,
+                                onBackupNow = { viewModel.performAutoBackupNow(showToast = true) },
+                                onRestoreAutoBackup = viewModel::restoreFromLatestAutoBackup
                             )
 
                             RootDestination.LEDGER -> if (selectedParty != null) {

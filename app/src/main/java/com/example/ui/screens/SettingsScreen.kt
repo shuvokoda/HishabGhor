@@ -26,18 +26,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
@@ -79,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.AppConfig
+import com.example.data.AutoBackupManager
 import com.example.data.local.PartySortMode
 import com.example.data.model.AppLanguage
 import com.example.data.model.CashbookSummary
@@ -89,6 +94,7 @@ import com.example.ui.components.DeletePinDialog
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PinDialogMode
 import com.example.ui.strings.AppStrings
+import com.example.ui.strings.formatDateTime
 import com.example.ui.strings.formatTaka
 import com.example.ui.strings.toLocalizedDigits
 import com.example.ui.theme.HishabTheme
@@ -133,6 +139,14 @@ fun SettingsScreen(
     onResetDemoData: () -> Unit,
     isCheckingUpdate: Boolean = false,
     onCheckForUpdates: () -> Unit = {},
+    autoBackupFolderUri: String = "",
+    lastAutoBackupAt: Long = 0L,
+    lastAutoBackupParties: Int = 0,
+    lastAutoBackupTxs: Int = 0,
+    onPickAutoBackupFolder: () -> Unit = {},
+    onClearAutoBackupFolder: () -> Unit = {},
+    onBackupNow: () -> Unit = {},
+    onRestoreAutoBackup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -142,6 +156,7 @@ fun SettingsScreen(
 
     var showResetConfirm by remember { mutableStateOf(false) }
     var showPinForReset by remember { mutableStateOf(false) }
+    var showRestoreAutoBackupConfirm by remember { mutableStateOf(false) }
     var showReceiptPreview by remember { mutableStateOf(false) }
     var pinDialogMode by remember { mutableStateOf<PinDialogMode?>(null) }
 
@@ -299,6 +314,252 @@ fun SettingsScreen(
                             )
                         }
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.inkMuted)
+                    }
+                }
+            }
+
+            // Auto Local Backup (Crash-Safe) Card
+            item {
+                val folderName = remember(autoBackupFolderUri) {
+                    AutoBackupManager.getReadableFolderName(autoBackupFolderUri)
+                }
+                val hasFolder = autoBackupFolderUri.isNotBlank()
+                GlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    alphaTop = 0.93f,
+                    alphaBottom = 0.76f,
+                    elevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("auto_backup_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(
+                                        if (hasFolder) Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF047857)))
+                                        else Brush.linearGradient(listOf(colors.heroEnd, colors.heroStart))
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Backup,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isBangla) "অটো লোকাল ব্যাকআপ" else "Auto Local Backup",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            color = colors.inkPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(colors.creditTint)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isBangla) "চালু" else "ON",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = colors.credit,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp
+                                            )
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (lastAutoBackupAt > 0L) {
+                                        val timeText = formatDateTime(lastAutoBackupAt, useBanglaDigits)
+                                        val pCount = lastAutoBackupParties.toString().toLocalizedDigits(useBanglaDigits)
+                                        val tCount = lastAutoBackupTxs.toString().toLocalizedDigits(useBanglaDigits)
+                                        if (strings.isBangla) "সর্বশেষ: $timeText ($pCount পার্টি, $tCount এন্ট্রি)"
+                                        else "Last: $timeText ($pCount parties, $tCount entries)"
+                                    } else {
+                                        if (strings.isBangla) "প্রতিটি পরিবর্তনের পর ফোনে নিরাপদ কপি থাকে"
+                                        else "Saves a crash-safe copy after every change"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(color = colors.inkSecondary)
+                                )
+                            }
+                        }
+
+                        // Selected external SAF folder status row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (hasFolder) colors.creditTint.copy(alpha = 0.65f)
+                                    else colors.tealSoft.copy(alpha = 0.72f)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (hasFolder) colors.credit.copy(alpha = 0.25f) else colors.teal.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = if (hasFolder) colors.credit else colors.teal,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (hasFolder) {
+                                        if (strings.isBangla) "সংরক্ষিত ফোল্ডার: $folderName" else "Backup folder: $folderName"
+                                    } else {
+                                        if (strings.isBangla) "অ্যাপ ডিলিট হলেও ডেটা বাঁচাতে ফোল্ডার বেছে নিন"
+                                        else "Pick a phone folder so backups survive uninstall"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = colors.inkPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    maxLines = 2
+                                )
+                                Text(
+                                    text = if (hasFolder) {
+                                        if (strings.isBangla) "ফাইল: AmarHisab_AutoBackup.json (অটো আপডেট)"
+                                        else "File: AmarHisab_AutoBackup.json (auto-updated)"
+                                    } else {
+                                        if (strings.isBangla) "যেমন: Documents/AmarHisab বা Google Drive"
+                                        else "e.g., Documents/AmarHisab or Google Drive"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(color = colors.inkSecondary),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (hasFolder) {
+                                IconButton(
+                                    onClick = onClearAutoBackupFolder,
+                                    modifier = Modifier.testTag("clear_auto_backup_folder_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = if (strings.isBangla) "ফোল্ডার সরান" else "Remove folder",
+                                        tint = colors.inkSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Primary action buttons row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Brush.linearGradient(listOf(colors.heroEnd, colors.heroStart)))
+                                    .clickable(onClick = onPickAutoBackupFolder)
+                                    .testTag("pick_auto_backup_folder_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                    Text(
+                                        text = if (hasFolder) {
+                                            if (strings.isBangla) "ফোল্ডার বদলান" else "Change Folder"
+                                        } else {
+                                            if (strings.isBangla) "ফোল্ডার সেট করুন" else "Set Folder"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.tealSoft)
+                                    .border(1.dp, colors.teal.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onBackupNow)
+                                    .testTag("auto_backup_now_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Save, contentDescription = null, tint = colors.tealDeep, modifier = Modifier.size(17.dp))
+                                    Text(
+                                        text = if (strings.isBangla) "এখনই ব্যাকআপ" else "Backup Now",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = colors.tealDeep,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        if (lastAutoBackupAt > 0L) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.subtleSurface)
+                                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { showRestoreAutoBackupConfirm = true }
+                                    .testTag("restore_auto_backup_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Restore, contentDescription = null, tint = colors.inkPrimary, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = if (strings.isBangla) "সর্বশেষ অটো ব্যাকআপ রিস্টোর করুন" else "Restore Latest Auto Backup",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = colors.inkPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -779,7 +1040,14 @@ fun SettingsScreen(
                             Switch(
                                 checked = hideBalanceByDefault,
                                 onCheckedChange = onToggleHideBalanceByDefault,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.teal),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.teal,
+                                    checkedBorderColor = colors.teal,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = colors.switchOffTrack,
+                                    uncheckedBorderColor = colors.switchOffBorder
+                                ),
                                 modifier = Modifier.testTag("toggle_hide_balance")
                             )
                         }
@@ -802,7 +1070,14 @@ fun SettingsScreen(
                             Switch(
                                 checked = useBanglaDigits,
                                 onCheckedChange = onToggleBanglaDigits,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.teal),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = colors.teal,
+                                    checkedBorderColor = colors.teal,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = colors.switchOffTrack,
+                                    uncheckedBorderColor = colors.switchOffBorder
+                                ),
                                 modifier = Modifier.testTag("toggle_bangla_digits")
                             )
                         }
@@ -970,7 +1245,7 @@ fun SettingsScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = strings.aboutTitle,
+                                text = "${strings.appTitle} v${AppConfig.CURRENT_VERSION}",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     color = colors.tealDeep,
                                     fontWeight = FontWeight.Bold
@@ -1033,6 +1308,44 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
+                    Text(strings.cancelButton, color = colors.inkSecondary)
+                }
+            }
+        )
+    }
+
+    if (showRestoreAutoBackupConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreAutoBackupConfirm = false },
+            containerColor = colors.card,
+            title = {
+                Text(if (strings.isBangla) "অটো ব্যাকআপ রিস্টোর করবেন?" else "Restore Auto Backup?")
+            },
+            text = {
+                Text(
+                    if (strings.isBangla) {
+                        "সর্বশেষ সংরক্ষিত নিরাপদ অটো ব্যাকআপ থেকে সব পার্টি ও লেনদেন ফিরিয়ে আনা হবে।"
+                    } else {
+                        "All parties and transactions will be restored from the latest automatic backup snapshot."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreAutoBackupConfirm = false
+                        onRestoreAutoBackup()
+                    }
+                ) {
+                    Text(
+                        text = if (strings.isBangla) "রিস্টোর করুন" else "Restore",
+                        color = colors.teal,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreAutoBackupConfirm = false }) {
                     Text(strings.cancelButton, color = colors.inkSecondary)
                 }
             }

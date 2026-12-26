@@ -10,8 +10,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 
 data class UpdateInfo(
     val latestVersion: String,
@@ -22,7 +25,11 @@ data class UpdateInfo(
 sealed class UpdateCheckResult {
     data class UpdateAvailable(val info: UpdateInfo) : UpdateCheckResult()
     data object UpToDate : UpdateCheckResult()
-    data object OfflineOrError : UpdateCheckResult()
+    /** GitHub returned 404 — no release published yet or repo is private/renamed */
+    data object NoReleaseFound : UpdateCheckResult()
+    data object RateLimited : UpdateCheckResult()
+    data object NoInternet : UpdateCheckResult()
+    data class ServerError(val code: Int) : UpdateCheckResult()
 }
 
 object UpdateChecker {
@@ -33,7 +40,7 @@ object UpdateChecker {
 
     /**
      * Checks GitHub Releases API safely on Dispatchers.IO.
-     * Never throws — returns OfflineOrError cleanly if offline or if no release exists yet.
+     * Distinguishes no-internet vs HTTP 404 (no release published yet) vs rate limits cleanly.
      */
     suspend fun checkLatestRelease(
         currentVersion: String = AppConfig.CURRENT_VERSION
@@ -50,8 +57,16 @@ object UpdateChecker {
             }
 
             val code = connection.responseCode
-            if (code !in 200..299) {
-                return@withContext UpdateCheckResult.OfflineOrError
+            when {
+                code == HttpURLConnection.HTTP_NOT_FOUND -> {
+                    return@withContext UpdateCheckResult.NoReleaseFound
+                }
+                code == HttpURLConnection.HTTP_FORBIDDEN || code == 429 -> {
+                    return@withContext UpdateCheckResult.RateLimited
+                }
+                code !in 200..299 -> {
+                    return@withContext UpdateCheckResult.ServerError(code)
+                }
             }
 
             val body = BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use {
@@ -61,7 +76,7 @@ object UpdateChecker {
             val rawTag = json.optString("tag_name", "").trim()
             val cleanLatest = normalizeVersion(rawTag)
             if (cleanLatest.isEmpty()) {
-                return@withContext UpdateCheckResult.OfflineOrError
+                return@withContext UpdateCheckResult.NoReleaseFound
             }
 
             if (!isNewerVersion(latest = cleanLatest, current = normalizeVersion(currentVersion))) {
@@ -82,7 +97,6 @@ object UpdateChecker {
                     break
                 }
             }
-            // Safe fallback to the release webpage if no .apk asset was attached
             val finalUrl = apkUrl
                 .ifBlank { json.optString("html_url", "") }
                 .ifBlank { AppConfig.releasesPageUrl }
@@ -94,8 +108,14 @@ object UpdateChecker {
                     apkDownloadUrl = finalUrl
                 )
             )
+        } catch (_: UnknownHostException) {
+            UpdateCheckResult.NoInternet
+        } catch (_: ConnectException) {
+            UpdateCheckResult.NoInternet
+        } catch (_: SocketTimeoutException) {
+            UpdateCheckResult.NoInternet
         } catch (_: Exception) {
-            UpdateCheckResult.OfflineOrError
+            UpdateCheckResult.ServerError(0)
         } finally {
             runCatching { connection?.disconnect() }
         }
@@ -110,9 +130,6 @@ object UpdateChecker {
             .trim()
     }
 
-    /**
-     * Compares numeric dot-separated version strings safely (e.g., "1.10" > "1.2").
-     */
     internal fun isNewerVersion(latest: String, current: String): Boolean {
         val latestParts = latest.split(".").map { part -> part.filter { it.isDigit() }.toIntOrNull() ?: 0 }
         val currentParts = current.split(".").map { part -> part.filter { it.isDigit() }.toIntOrNull() ?: 0 }

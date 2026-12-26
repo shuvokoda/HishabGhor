@@ -3,6 +3,8 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguage
@@ -36,7 +38,11 @@ data class UserPreferences(
     val deletePinEnabled: Boolean = false,
     val hideBalanceByDefault: Boolean = false,
     val currencySymbol: String = "৳",
-    val partySortMode: PartySortMode = PartySortMode.LATEST
+    val partySortMode: PartySortMode = PartySortMode.LATEST,
+    val autoBackupFolderUri: String = "",
+    val lastAutoBackupAt: Long = 0L,
+    val lastAutoBackupParties: Int = 0,
+    val lastAutoBackupTxs: Int = 0
 ) {
     val hasDeletePin: Boolean get() = deletePinHash.isNotBlank()
 }
@@ -56,6 +62,10 @@ class PreferencesRepository(private val context: Context) {
         val HIDE_BALANCE_DEFAULT = booleanPreferencesKey("hide_balance_default")
         val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
         val PARTY_SORT_MODE = stringPreferencesKey("party_sort_mode")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val LAST_AUTO_BACKUP_AT = longPreferencesKey("last_auto_backup_at")
+        val LAST_AUTO_BACKUP_PARTIES = intPreferencesKey("last_auto_backup_parties")
+        val LAST_AUTO_BACKUP_TXS = intPreferencesKey("last_auto_backup_txs")
     }
 
     val preferences: Flow<UserPreferences> = context.hishabDataStore.data.map { prefs ->
@@ -72,7 +82,11 @@ class PreferencesRepository(private val context: Context) {
             deletePinEnabled = prefs[Keys.DELETE_PIN_ENABLED] ?: false,
             hideBalanceByDefault = prefs[Keys.HIDE_BALANCE_DEFAULT] ?: false,
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL]?.takeIf { it.isNotBlank() } ?: "৳",
-            partySortMode = PartySortMode.fromCode(prefs[Keys.PARTY_SORT_MODE])
+            partySortMode = PartySortMode.fromCode(prefs[Keys.PARTY_SORT_MODE]),
+            autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI].orEmpty(),
+            lastAutoBackupAt = prefs[Keys.LAST_AUTO_BACKUP_AT] ?: 0L,
+            lastAutoBackupParties = prefs[Keys.LAST_AUTO_BACKUP_PARTIES] ?: 0,
+            lastAutoBackupTxs = prefs[Keys.LAST_AUTO_BACKUP_TXS] ?: 0
         )
     }
 
@@ -135,6 +149,18 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPartySortMode(mode: PartySortMode) {
         context.hishabDataStore.edit { it[Keys.PARTY_SORT_MODE] = mode.code }
+    }
+
+    suspend fun setAutoBackupFolderUri(uri: String) {
+        context.hishabDataStore.edit { it[Keys.AUTO_BACKUP_FOLDER_URI] = uri }
+    }
+
+    suspend fun recordAutoBackupMeta(timestamp: Long, partyCount: Int, txCount: Int) {
+        context.hishabDataStore.edit {
+            it[Keys.LAST_AUTO_BACKUP_AT] = timestamp
+            it[Keys.LAST_AUTO_BACKUP_PARTIES] = partyCount
+            it[Keys.LAST_AUTO_BACKUP_TXS] = txCount
+        }
     }
 
     suspend fun getPreferencesOnce(): UserPreferences = preferences.first()

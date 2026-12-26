@@ -293,6 +293,31 @@ class LedgerRepository(
     suspend fun setPartySortMode(mode: com.example.data.local.PartySortMode) =
         prefs.setPartySortMode(mode)
 
+    suspend fun setAutoBackupFolderUri(uri: String) = prefs.setAutoBackupFolderUri(uri)
+
+    suspend fun getAutoBackupPayload(): Triple<String, Int, Int> {
+        val currentPrefs = prefs.getPreferencesOnce()
+        val parties = dao.getAllPartiesOnce()
+        val transactions = dao.getAllTransactionsOnce()
+        val cashbook = dao.getAllCashbookOnce()
+        val json = BackupUtils.buildJsonBackup(
+            shopName = currentPrefs.shopName,
+            proprietorName = currentPrefs.proprietorName,
+            shopAddress = currentPrefs.shopAddress,
+            ownerPhone = currentPrefs.ownerPhone,
+            parties = parties,
+            transactions = transactions,
+            cashbook = cashbook
+        )
+        return Triple(json, parties.size, transactions.size)
+    }
+
+    suspend fun recordAutoBackupMeta(timestamp: Long, partyCount: Int, txCount: Int) =
+        prefs.recordAutoBackupMeta(timestamp, partyCount, txCount)
+
+    suspend fun getStoredAutoBackupFolderUri(): String =
+        prefs.getPreferencesOnce().autoBackupFolderUri
+
     suspend fun exportJsonBackup(): String {
         val currentPrefs = prefs.getPreferencesOnce()
         val parties = dao.getAllPartiesOnce()
