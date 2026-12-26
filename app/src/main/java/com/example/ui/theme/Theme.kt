@@ -33,6 +33,8 @@ data class HishabSemanticColors(
     val tealDeep: Color = CalmTealDeep,
     val tealTint: Color = CalmTealTint,
     val tealSoft: Color = CalmTealSoft,
+    val updateTeal: Color = UpdateAccentTeal,
+    val updateTealTint: Color = UpdateAccentTealTint,
     val credit: Color = SoftEmerald,
     val creditTint: Color = SoftEmeraldTint,
     val creditBorder: Color = SoftEmeraldBorder,

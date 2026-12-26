@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.BackupUtils
 import com.example.data.ShareUtils
+import com.example.data.UpdateChecker
 import com.example.data.model.CashbookType
 import com.example.data.model.PartyEntity
 import com.example.data.model.ReportPeriod
@@ -50,6 +51,7 @@ import com.example.ui.components.AuroraGlassBackground
 import com.example.ui.components.FloatingBottomNavBar
 import com.example.ui.components.QuickEntryBottomSheet
 import com.example.ui.components.TransactionBottomSheet
+import com.example.ui.components.UpdateDialog
 import com.example.ui.screens.CustomerLedgerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PartyDirectoryScreen
@@ -88,6 +90,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
     val strings = stringsFor(state.language)
     val colors = HishabTheme.colors
     val context = LocalContext.current
@@ -336,7 +340,9 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                                         summaries = state.allPartySummaries
                                     )
                                 },
-                                onResetDemoData = viewModel::resetToDemoData
+                                onResetDemoData = viewModel::resetToDemoData,
+                                isCheckingUpdate = isCheckingUpdate,
+                                onCheckForUpdates = { viewModel.checkForUpdates(isManual = true) }
                             )
 
                             RootDestination.LEDGER -> if (selectedParty != null) {
@@ -526,6 +532,17 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                     ShareUtils.openWhatsAppWithMessage(context, selectedParty.phone, receipt)
                 }
             }
+        )
+    }
+
+    availableUpdate?.let { updateInfo ->
+        UpdateDialog(
+            updateInfo = updateInfo,
+            onUpdateNow = {
+                viewModel.dismissUpdateDialog()
+                UpdateChecker.openDownloadInBrowser(context, updateInfo.apkDownloadUrl)
+            },
+            onDismiss = viewModel::dismissUpdateDialog
         )
     }
 }

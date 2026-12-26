@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.BackupUtils
 import com.example.data.LedgerRepository
+import com.example.data.UpdateCheckResult
+import com.example.data.UpdateChecker
+import com.example.data.UpdateInfo
 import com.example.data.local.HishabGhorDatabase
 import com.example.data.local.PartySortMode
 import com.example.data.local.PreferencesRepository
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -90,6 +94,12 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
     private val reportPeriodFlow = MutableStateFlow(ReportPeriod.TODAY)
     private val showSettingsFlow = MutableStateFlow(false)
     private val showRecycleBinFlow = MutableStateFlow(false)
+
+    private val _availableUpdate = MutableStateFlow<UpdateInfo?>(null)
+    val availableUpdate: StateFlow<UpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
     private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
@@ -257,6 +267,44 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch { repository.ensureSeeded() }
+        checkForUpdates(isManual = false)
+    }
+
+    fun checkForUpdates(isManual: Boolean) {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            if (isManual) _isCheckingUpdate.value = true
+            try {
+                when (val result = UpdateChecker.checkLatestRelease()) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        _availableUpdate.value = result.info
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        if (isManual) {
+                            _toastEvents.tryEmit("আপনার অ্যাপটি একদম আপডেট আছে!")
+                        }
+                    }
+                    is UpdateCheckResult.OfflineOrError -> {
+                        if (isManual) {
+                            val strings = currentStrings()
+                            _toastEvents.tryEmit(
+                                if (strings.isBangla) {
+                                    "আপডেট চেক করা যায়নি — ইন্টারনেট সংযোগ পরীক্ষা করুন।"
+                                } else {
+                                    "Could not check for updates — check your internet."
+                                }
+                            )
+                        }
+                    }
+                }
+            } finally {
+                if (isManual) _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
     }
 
     private fun currentStrings(): AppStrings = stringsFor(uiState.value.language)

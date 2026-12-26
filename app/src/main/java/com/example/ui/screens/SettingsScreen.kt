@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.UploadFile
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.AppConfig
 import com.example.data.local.PartySortMode
 import com.example.data.model.AppLanguage
 import com.example.data.model.CashbookSummary
@@ -128,6 +131,8 @@ fun SettingsScreen(
     onRestoreJson: () -> Unit,
     onPrintReceipt: () -> Unit,
     onResetDemoData: () -> Unit,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -876,6 +881,70 @@ fun SettingsScreen(
                             )
                         }
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.debit)
+                    }
+                }
+            }
+
+            // Check for Updates Card
+            item {
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    alphaTop = 0.90f,
+                    alphaBottom = 0.74f,
+                    elevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable(enabled = !isCheckingUpdate, onClick = onCheckForUpdates)
+                        .testTag("check_for_updates_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.updateTealTint),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Check for updates",
+                                tint = colors.updateTeal,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isBangla) "আপডেট চেক করুন" else "Check for Updates",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = colors.inkPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = "Version ${AppConfig.CURRENT_VERSION} • ${if (strings.isBangla) "নতুন সংস্করণ আছে কি না দেখুন" else "Tap to check GitHub Releases"}",
+                                style = MaterialTheme.typography.bodySmall.copy(color = colors.inkSecondary)
+                            )
+                        }
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                color = colors.updateTeal,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = colors.updateTeal
+                            )
+                        }
                     }
                 }
             }
