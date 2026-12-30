@@ -13,7 +13,7 @@ object AppConfig {
     // Change this value if your GitHub repository name changes
     const val GITHUB_REPO = "HishabGhor"
     // Keep matched with versionName in app/build.gradle.kts
-    const val CURRENT_VERSION = "1.0"
+    const val CURRENT_VERSION = "1.1"
 
     val latestReleaseApiUrl: String
         get() = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"

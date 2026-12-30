@@ -5,9 +5,17 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -33,16 +41,22 @@ jobs:
               "$SDKMANAGER" --install "platforms;android-37" > /dev/null 2>&1 || true
           fi
 
-      - name: Prepare .env and debug keystore
+      - name: Prepare .env and consistent signing keystore
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
           if [ ! -f debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            if [ -f debug.keystore.base64 ]; then
+              echo "Decoding committed debug.keystore.base64 so APK updates match existing signature"
+              tr -d '\r\n\t ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              echo "WARNING: debug.keystore.base64 not found; generating temporary debug keystore"
+              keytool -genkey -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
       - name: Set up Gradle 9.3.1
