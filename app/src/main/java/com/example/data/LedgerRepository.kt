@@ -108,7 +108,9 @@ class LedgerRepository(
         type: TxType,
         amount: Double,
         note: String,
-        timestamp: Long
+        timestamp: Long,
+        attachmentPath: String = "",
+        attachmentName: String = ""
     ) {
         dao.insertTransaction(
             TransactionEntity(
@@ -116,9 +118,19 @@ class LedgerRepository(
                 type = type,
                 amount = amount,
                 note = note.trim(),
-                timestamp = timestamp
+                timestamp = timestamp,
+                attachmentPath = attachmentPath,
+                attachmentName = attachmentName
             )
         )
+    }
+
+    suspend fun updateTransactionAttachment(
+        txId: Long,
+        attachmentPath: String,
+        attachmentName: String
+    ) {
+        dao.updateTransactionAttachment(txId, attachmentPath, attachmentName)
     }
 
     suspend fun deleteTransaction(txId: Long) {
@@ -130,10 +142,16 @@ class LedgerRepository(
                 put("party", parentParty.toJson())
             }
         }.toString()
+        val isSupplier = parentParty?.type == PartyType.SUPPLIER
+        val fallbackTitle = if (isSupplier) {
+            if (tx.type == TxType.GOT) "মাল নিলাম (বাকি)" else "টাকা দিলাম (পরিশোধ)"
+        } else {
+            if (tx.type == TxType.GAVE) "দিলাম (বাকি)" else "পেলাম (জমা)"
+        }
         dao.insertTrashItem(
             TrashItemEntity(
                 itemType = TrashItemType.TRANSACTION,
-                title = tx.note.ifBlank { if (tx.type == TxType.GAVE) "দিলাম (বাকি)" else "পেলাম (জমা)" },
+                title = tx.note.ifBlank { fallbackTitle },
                 subtitle = parentParty?.name ?: "",
                 amount = if (tx.type == TxType.GAVE) tx.amount else -tx.amount,
                 itemCount = 1,
@@ -241,6 +259,8 @@ class LedgerRepository(
         put("amount", amount)
         put("note", note)
         put("timestamp", timestamp)
+        put("attachmentPath", attachmentPath)
+        put("attachmentName", attachmentName)
     }
 
     private fun JSONObject.toTransactionEntity(): TransactionEntity = TransactionEntity(
@@ -249,7 +269,9 @@ class LedgerRepository(
         type = runCatching { TxType.valueOf(getString("type")) }.getOrDefault(TxType.GAVE),
         amount = getDouble("amount"),
         note = optString("note", ""),
-        timestamp = optLong("timestamp", System.currentTimeMillis())
+        timestamp = optLong("timestamp", System.currentTimeMillis()),
+        attachmentPath = optString("attachmentPath", ""),
+        attachmentName = optString("attachmentName", "")
     )
 
     private fun CashbookEntity.toJson(): JSONObject = JSONObject().apply {

@@ -69,7 +69,9 @@ data class TransactionEntity(
     val type: TxType,
     val amount: Double,
     val note: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val attachmentPath: String = "",
+    val attachmentName: String = ""
 )
 
 @Entity(tableName = "cashbook")

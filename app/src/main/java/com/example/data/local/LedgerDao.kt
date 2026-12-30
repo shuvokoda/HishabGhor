@@ -69,6 +69,9 @@ interface LedgerDao {
     @Update
     suspend fun updateTransaction(tx: TransactionEntity)
 
+    @Query("UPDATE transactions SET attachmentPath = :attachmentPath, attachmentName = :attachmentName WHERE id = :txId")
+    suspend fun updateTransactionAttachment(txId: Long, attachmentPath: String, attachmentName: String)
+
     @Query("DELETE FROM transactions WHERE id = :txId")
     suspend fun deleteTransactionById(txId: Long)
 

@@ -78,6 +78,8 @@ object BackupUtils {
                         put("amount", t.amount)
                         put("note", t.note)
                         put("timestamp", t.timestamp)
+                        put("attachmentPath", t.attachmentPath)
+                        put("attachmentName", t.attachmentName)
                     }
                 )
             }
@@ -140,7 +142,9 @@ object BackupUtils {
                                 .getOrDefault(TxType.GAVE),
                             amount = obj.getDouble("amount"),
                             note = obj.optString("note", ""),
-                            timestamp = obj.optLong("timestamp", System.currentTimeMillis())
+                            timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
+                            attachmentPath = obj.optString("attachmentPath", ""),
+                            attachmentName = obj.optString("attachmentName", "")
                         )
                     )
                 }
@@ -196,7 +200,12 @@ object BackupUtils {
 
         transactions.sortedByDescending { it.timestamp }.forEach { tx ->
             val p = partyMap[tx.partyId]
-            val typeLabel = if (tx.type == TxType.GAVE) "GAVE (দিলাম/বাকি)" else "GOT (পেলাম/জমা)"
+            val isSupplier = p?.type == PartyType.SUPPLIER
+            val typeLabel = if (isSupplier) {
+                if (tx.type == TxType.GOT) "GOODS_DUE (মাল নিলাম/বাকি)" else "PAID (টাকা দিলাম/পরিশোধ)"
+            } else {
+                if (tx.type == TxType.GAVE) "GAVE (দিলাম/বাকি)" else "GOT (পেলাম/জমা)"
+            }
             sb.appendLine(
                 listOf(
                     "Ledger",

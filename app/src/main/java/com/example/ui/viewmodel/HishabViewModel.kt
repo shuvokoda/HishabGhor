@@ -570,16 +570,55 @@ class HishabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addTransaction(partyId: Long, type: TxType, amount: Double, note: String, timestamp: Long) {
+    fun addTransaction(
+        partyId: Long,
+        type: TxType,
+        amount: Double,
+        note: String,
+        timestamp: Long,
+        attachmentPath: String = "",
+        attachmentName: String = ""
+    ) {
         val strings = currentStrings()
         if (amount <= 0.0) {
             _toastEvents.tryEmit(strings.toastInvalidAmount)
             return
         }
         viewModelScope.launch {
-            repository.addTransaction(partyId, type, amount, note, timestamp)
+            repository.addTransaction(
+                partyId = partyId,
+                type = type,
+                amount = amount,
+                note = note,
+                timestamp = timestamp,
+                attachmentPath = attachmentPath,
+                attachmentName = attachmentName
+            )
             scheduleAutoBackup()
             _toastEvents.tryEmit(strings.toastSaved)
+        }
+    }
+
+    fun updateTransactionAttachment(
+        txId: Long,
+        oldPath: String,
+        newPath: String,
+        newName: String
+    ) {
+        val strings = currentStrings()
+        viewModelScope.launch {
+            if (oldPath.isNotBlank() && oldPath != newPath) {
+                com.example.data.MemoAttachmentManager.deleteFile(getApplication(), oldPath)
+            }
+            repository.updateTransactionAttachment(txId, newPath, newName)
+            scheduleAutoBackup()
+            val msg = when {
+                newPath.isBlank() && strings.isBangla -> "মেমো ফাইল সরানো হয়েছে"
+                newPath.isBlank() -> "Memo removed"
+                strings.isBangla -> "মেমো / প্রমাণ সংযুক্ত হয়েছে!"
+                else -> "Memo attached successfully!"
+            }
+            _toastEvents.tryEmit(msg)
         }
     }
 

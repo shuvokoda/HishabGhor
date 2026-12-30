@@ -241,10 +241,15 @@ fun AddEditPartyBottomSheet(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = strings.receivableBadge,
+                                    text = if (partyType == PartyType.SUPPLIER && strings.isBangla) {
+                                        "অগ্রিম (পাবো)"
+                                    } else {
+                                        strings.receivableBadge
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         color = if (openingIsReceivable) colors.credit else colors.inkSecondary
-                                    )
+                                    ),
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -262,10 +267,15 @@ fun AddEditPartyBottomSheet(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = strings.payableBadge,
+                                    text = if (partyType == PartyType.SUPPLIER && strings.isBangla) {
+                                        "বাকি আছে (দিবো)"
+                                    } else {
+                                        strings.payableBadge
+                                    },
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         color = if (!openingIsReceivable) colors.debit else colors.inkSecondary
-                                    )
+                                    ),
+                                    maxLines = 1
                                 )
                             }
                         }

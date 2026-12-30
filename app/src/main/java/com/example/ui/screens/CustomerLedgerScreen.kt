@@ -3,6 +3,9 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.MemoAttachmentManager
 import com.example.data.ShareUtils
 import com.example.data.model.LedgerRow
 import com.example.data.model.PartyEntity
@@ -75,6 +80,9 @@ import com.example.data.model.TxType
 import com.example.ui.components.DeletePinDialog
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MemoAttachmentChip
+import com.example.ui.components.MemoPickerSourceSheet
+import com.example.ui.components.MemoPreviewDialog
 import com.example.ui.components.MfsPaymentBottomSheet
 import com.example.ui.components.PartyAvatar
 import com.example.ui.components.PinDialogMode
@@ -84,8 +92,12 @@ import com.example.ui.strings.buildWhatsAppReminderUrl
 import com.example.ui.strings.formatDateTime
 import com.example.ui.strings.formatTaka
 import com.example.ui.strings.toLocalizedDigits
+import com.example.ui.strings.txButtonLabel
+import com.example.ui.strings.txTitleLabel
 import com.example.ui.theme.HishabTheme
 import com.example.ui.theme.NumberTextStyle
+import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun CustomerLedgerScreen(
@@ -106,6 +118,7 @@ fun CustomerLedgerScreen(
     onEditPartyClick: (PartyEntity) -> Unit,
     onDeleteParty: (Long) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
+    onUpdateTransactionAttachment: (txId: Long, oldPath: String, newPath: String, newName: String) -> Unit = { _, _, _, _ -> },
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,6 +126,7 @@ fun CustomerLedgerScreen(
 
     val colors = HishabTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val party = summary.party
     val listState = rememberLazyListState()
 
@@ -120,10 +134,68 @@ fun CustomerLedgerScreen(
     var showPartyShareSheet by remember { mutableStateOf(false) }
     var showMfsPaymentSheet by remember { mutableStateOf(false) }
     var selectedRowForAction by remember { mutableStateOf<LedgerRow?>(null) }
+    var memoViewerRow by remember { mutableStateOf<LedgerRow?>(null) }
+    var memoPickerTargetTx by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var showDeletePartyConfirm by remember { mutableStateOf(false) }
     var showPinForPartyDelete by remember { mutableStateOf(false) }
     var txPendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var txPendingPinDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    val galleryMemoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val target = memoPickerTargetTx
+        if (uri != null && target != null) {
+            scope.launch {
+                val saved = MemoAttachmentManager.saveFromUri(context, uri)
+                if (saved != null) {
+                    onUpdateTransactionAttachment(target.id, target.attachmentPath, saved.fileName, saved.displayName)
+                } else {
+                    onToast(if (strings.isBangla) "ফাইলটি সেভ করা যায়নি" else "Could not attach file")
+                }
+            }
+        }
+        memoPickerTargetTx = null
+    }
+
+    val fileMemoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val target = memoPickerTargetTx
+        if (uri != null && target != null) {
+            scope.launch {
+                val saved = MemoAttachmentManager.saveFromUri(context, uri)
+                if (saved != null) {
+                    onUpdateTransactionAttachment(target.id, target.attachmentPath, saved.fileName, saved.displayName)
+                } else {
+                    onToast(if (strings.isBangla) "ফাইলটি সেভ করা যায়নি" else "Could not attach file")
+                }
+            }
+        }
+        memoPickerTargetTx = null
+    }
+
+    val cameraMemoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val target = memoPickerTargetTx
+        val camFile = pendingCameraFile
+        pendingCameraFile = null
+        memoPickerTargetTx = null
+        if (success && target != null && camFile != null) {
+            scope.launch {
+                val saved = MemoAttachmentManager.saveFromCameraFile(context, camFile)
+                if (saved != null) {
+                    onUpdateTransactionAttachment(target.id, target.attachmentPath, saved.fileName, saved.displayName)
+                } else {
+                    onToast(if (strings.isBangla) "ছবি সংরক্ষণ করা যায়নি" else "Could not save photo")
+                }
+            }
+        } else {
+            camFile?.delete()
+        }
+    }
 
     LaunchedEffect(ledgerRows.size) {
         if (ledgerRows.isNotEmpty()) {
@@ -132,6 +204,7 @@ fun CustomerLedgerScreen(
     }
 
     val balance = summary.netBalance
+    val isSupplier = party.type == PartyType.SUPPLIER
     val statusColor = when {
         balance > 0.0 -> colors.credit
         balance < 0.0 -> colors.debit
@@ -253,7 +326,7 @@ fun CustomerLedgerScreen(
                         )
                         CircularQuickAction(
                             icon = Icons.AutoMirrored.Rounded.Chat,
-                            label = strings.whatsappAction,
+                            label = if (isSupplier) strings.supplierWhatsappAction else strings.whatsappAction,
                             tint = Color.White,
                             bgBrush = Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF15803D))),
                             testTag = "ledger_whatsapp_button",
@@ -401,10 +474,12 @@ fun CustomerLedgerScreen(
                     items(ledgerRows, key = { it.transaction.id }) { row ->
                         ChatTimelineBubble(
                             row = row,
+                            partyType = party.type,
                             strings = strings,
                             useBanglaDigits = useBanglaDigits,
                             currencySymbol = currencySymbol,
-                            onTapDelete = { selectedRowForAction = row }
+                            onTapBubble = { selectedRowForAction = row },
+                            onTapMemo = { memoViewerRow = row }
                         )
                     }
                 }
@@ -425,6 +500,10 @@ fun CustomerLedgerScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Left (Red / Debt increasing): Customer -> GAVE (দিলাম বাকি), Supplier -> GOT (মাল নিলাম বাকি)
+                    val leftTxType = if (isSupplier) TxType.GOT else TxType.GAVE
+                    // Right (Green / Payment): Customer -> GOT (পেলাম জমা), Supplier -> GAVE (টাকা দিলাম পরিশোধ)
+                    val rightTxType = if (isSupplier) TxType.GAVE else TxType.GOT
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -432,18 +511,19 @@ fun CustomerLedgerScreen(
                             .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = colors.debit.copy(alpha = 0.3f))
                             .clip(RoundedCornerShape(18.dp))
                             .background(Brush.linearGradient(listOf(colors.debit, Color(0xFFBE123C))))
-                            .clickable { onOpenTransactionSheet(TxType.GAVE) }
+                            .clickable { onOpenTransactionSheet(leftTxType) }
                             .testTag("ledger_gave_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = strings.gaveButton,
+                            text = strings.txButtonLabel(leftTxType, party.type),
                             style = MaterialTheme.typography.titleSmall.copy(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         )
                     }
                     Box(
@@ -453,18 +533,19 @@ fun CustomerLedgerScreen(
                             .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = colors.credit.copy(alpha = 0.3f))
                             .clip(RoundedCornerShape(18.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF047857))))
-                            .clickable { onOpenTransactionSheet(TxType.GOT) }
+                            .clickable { onOpenTransactionSheet(rightTxType) }
                             .testTag("ledger_got_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = strings.gotButton,
+                            text = strings.txButtonLabel(rightTxType, party.type),
                             style = MaterialTheme.typography.titleSmall.copy(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         )
                     }
                 }
@@ -576,6 +657,7 @@ fun CustomerLedgerScreen(
         val tx = row.transaction
         val receiptText = ShareUtils.buildTransactionReceiptText(
             partyName = party.name,
+            partyType = party.type,
             tx = tx,
             runningBalance = row.runningBalance,
             shopName = shopName,
@@ -585,11 +667,29 @@ fun CustomerLedgerScreen(
             currencySymbol = currencySymbol,
             useBanglaDigits = useBanglaDigits
         )
+        val hasMemo = tx.attachmentPath.isNotBlank()
         ShareOptionsBottomSheet(
-            title = "${if (tx.type == TxType.GAVE) strings.gaveTitle else strings.gotTitle} • ${formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol)}",
-            subtitle = if (strings.isBangla) "রিসিট পাঠান অথবা এন্ট্রি মুছুন" else "Share this receipt or delete entry",
+            title = "${strings.txTitleLabel(tx.type, party.type)} • ${formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol)}",
+            subtitle = if (strings.isBangla) "মেমো যোগ, রিসিট শেয়ার অথবা এন্ট্রি মুছুন" else "Attach memo, share receipt, or delete",
             isBangla = strings.isBangla,
             isPinProtected = isPinProtected,
+            memoActionTitle = if (hasMemo) {
+                if (strings.isBangla) "মেমো / প্রমাণ দেখুন" else "View Memo / Proof"
+            } else {
+                if (strings.isBangla) "মেমো / প্রমাণ যোগ করুন" else "Attach Memo / Proof"
+            },
+            memoActionSubtitle = if (hasMemo) {
+                tx.attachmentName.ifBlank { if (strings.isBangla) "সংযুক্ত ছবি বা ফাইল খুলুন/শেয়ার করুন" else "Open, share, or replace memo" }
+            } else {
+                if (strings.isBangla) "বাকি/জমার রিসিট ছবি বা PDF সংযুক্ত করুন" else "Add receipt photo, screenshot, or PDF"
+            },
+            onMemoAction = {
+                if (hasMemo) {
+                    memoViewerRow = row
+                } else {
+                    memoPickerTargetTx = tx
+                }
+            },
             onDismiss = { selectedRowForAction = null },
             onWhatsApp = { ShareUtils.openWhatsAppWithMessage(context, party.phone, receiptText) },
             onGoogleDocs = {
@@ -611,6 +711,47 @@ fun CustomerLedgerScreen(
                 } else {
                     txPendingDelete = tx
                 }
+            }
+        )
+    }
+
+    memoPickerTargetTx?.let { targetTx ->
+        if (pendingCameraFile == null) {
+            MemoPickerSourceSheet(
+                isBangla = strings.isBangla,
+                onDismiss = { memoPickerTargetTx = null },
+                onCameraClick = {
+                    val (file, uri) = MemoAttachmentManager.createTempCameraCapture(context)
+                    pendingCameraFile = file
+                    memoPickerTargetTx = targetTx
+                    runCatching { cameraMemoLauncher.launch(uri) }
+                },
+                onGalleryClick = {
+                    memoPickerTargetTx = targetTx
+                    galleryMemoLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onFileClick = {
+                    memoPickerTargetTx = targetTx
+                    fileMemoLauncher.launch(arrayOf("application/pdf", "image/*"))
+                }
+            )
+        }
+    }
+
+    memoViewerRow?.let { row ->
+        val tx = row.transaction
+        val receiptCaption = "${party.name} • ${strings.txTitleLabel(tx.type, party.type)} • ${formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol)}"
+        MemoPreviewDialog(
+            attachmentPath = tx.attachmentPath,
+            attachmentName = tx.attachmentName,
+            caption = receiptCaption,
+            isBangla = strings.isBangla,
+            onDismiss = { memoViewerRow = null },
+            onReplace = { memoPickerTargetTx = tx },
+            onRemove = {
+                onUpdateTransactionAttachment(tx.id, tx.attachmentPath, "", "")
             }
         )
     }
@@ -705,20 +846,25 @@ private fun CircularQuickAction(
 @Composable
 private fun ChatTimelineBubble(
     row: LedgerRow,
+    partyType: PartyType,
     strings: AppStrings,
     useBanglaDigits: Boolean,
     currencySymbol: String,
-    onTapDelete: () -> Unit
+    onTapBubble: () -> Unit,
+    onTapMemo: () -> Unit
 ) {
     val colors = HishabTheme.colors
     val tx = row.transaction
-    val isGave = tx.type == TxType.GAVE
+    val isSupplier = partyType == PartyType.SUPPLIER
+    // Red = increases debt (Customer GAVE / Supplier GOT goods on credit)
+    // Green = payment/settlement (Customer GOT cash / Supplier GAVE payment)
+    val isDebtIncrease = if (isSupplier) tx.type == TxType.GOT else tx.type == TxType.GAVE
 
-    val accent = if (isGave) colors.debit else colors.credit
-    val bubbleTint = if (isGave) Color(0xFFFFF1F2) else Color(0xFFECFDF5)
-    val bubbleBorder = if (isGave) colors.debitBorder else colors.creditBorder
-    val alignment = if (isGave) Alignment.End else Alignment.Start
-    val bubbleShape = if (isGave) {
+    val accent = if (isDebtIncrease) colors.debit else colors.credit
+    val bubbleTint = if (isDebtIncrease) Color(0xFFFFF1F2) else Color(0xFFECFDF5)
+    val bubbleBorder = if (isDebtIncrease) colors.debitBorder else colors.creditBorder
+    val alignment = if (isDebtIncrease) Alignment.End else Alignment.Start
+    val bubbleShape = if (isDebtIncrease) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
     } else {
         RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
@@ -739,7 +885,7 @@ private fun ChatTimelineBubble(
                     )
                 )
                 .border(1.dp, bubbleBorder, bubbleShape)
-                .clickable(onClick = onTapDelete)
+                .clickable(onClick = onTapBubble)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Column {
@@ -749,15 +895,20 @@ private fun ChatTimelineBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isGave) strings.gaveTitle else strings.gotTitle,
+                        text = strings.txTitleLabel(tx.type, partyType),
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = accent,
                             fontWeight = FontWeight.Bold
                         )
                     )
                     Spacer(modifier = Modifier.width(12.dp))
+                    val amountPrefix = when {
+                        isSupplier -> ""
+                        isDebtIncrease -> "− "
+                        else -> "+ "
+                    }
                     Text(
-                        text = (if (isGave) "− " else "+ ") + formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol),
+                        text = amountPrefix + formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol),
                         style = NumberTextStyle.copy(
                             fontSize = 18.sp,
                             color = accent
@@ -770,6 +921,17 @@ private fun ChatTimelineBubble(
                     Text(
                         text = tx.note,
                         style = MaterialTheme.typography.bodyMedium.copy(color = colors.inkPrimary)
+                    )
+                }
+
+                if (tx.attachmentPath.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    MemoAttachmentChip(
+                        attachmentPath = tx.attachmentPath,
+                        attachmentName = tx.attachmentName,
+                        accentColor = accent,
+                        isBangla = strings.isBangla,
+                        onClick = onTapMemo
                     )
                 }
 
@@ -786,8 +948,9 @@ private fun ChatTimelineBubble(
                             fontSize = 10.sp
                         )
                     )
+                    val positiveBadge = if (isSupplier && strings.isBangla) "অগ্রিম / পাবো" else strings.receivableBadge
                     val runningTag = when {
-                        row.runningBalance > 0 -> "${strings.runningBalancePrefix} ${formatTaka(row.runningBalance, useBanglaDigits, currencySymbol = currencySymbol)} (${strings.receivableBadge})"
+                        row.runningBalance > 0 -> "${strings.runningBalancePrefix} ${formatTaka(row.runningBalance, useBanglaDigits, currencySymbol = currencySymbol)} ($positiveBadge)"
                         row.runningBalance < 0 -> "${strings.runningBalancePrefix} ${formatTaka(kotlin.math.abs(row.runningBalance), useBanglaDigits, currencySymbol = currencySymbol)} (${strings.payableBadge})"
                         else -> "${strings.runningBalancePrefix} ${strings.settledBadge}"
                     }

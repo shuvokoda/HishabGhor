@@ -2,6 +2,8 @@ package com.example.ui.strings
 
 import com.example.AppConfig
 import com.example.data.model.AppLanguage
+import com.example.data.model.PartyType
+import com.example.data.model.TxType
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -60,6 +62,12 @@ data class AppStrings(
     val gotButton: String,
     val gaveTitle: String,
     val gotTitle: String,
+    val supplierGoodsButton: String,
+    val supplierPaidButton: String,
+    val supplierGoodsTitle: String,
+    val supplierPaidTitle: String,
+    val supplierWhatsappAction: String,
+    val supplierNoteHint: String,
     val amountHint: String,
     val noteLabel: String,
     val noteHint: String,
@@ -243,6 +251,12 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         gotButton = "+ পেলাম (জমা)",
         gaveTitle = "দিলাম (বাকি)",
         gotTitle = "পেলাম (জমা)",
+        supplierGoodsButton = "মাল নিলাম (বাকি)",
+        supplierPaidButton = "টাকা দিলাম (পরিশোধ)",
+        supplierGoodsTitle = "মাল নিলাম (বাকি)",
+        supplierPaidTitle = "টাকা দিলাম (পরিশোধ)",
+        supplierWhatsappAction = "হিসাব বার্তা",
+        supplierNoteHint = "যেমন: চালান #৪১২, নগদ বা বিকাশ TrxID...",
         amountHint = "টাকার পরিমাণ লিখুন",
         noteLabel = "নোট / পণ্যের নাম (ঐচ্ছিক)",
         noteHint = "যেমন: চাল ২ বস্তা, বিকাশ জমা...",
@@ -425,6 +439,12 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
         gotButton = "+ Got (Cash)",
         gaveTitle = "Gave (Due)",
         gotTitle = "Got (Payment)",
+        supplierGoodsButton = "Took Goods (Due)",
+        supplierPaidButton = "Paid (Given)",
+        supplierGoodsTitle = "Took Goods (Due)",
+        supplierPaidTitle = "Paid (Given)",
+        supplierWhatsappAction = "Message",
+        supplierNoteHint = "e.g., Invoice #412, Cash / bKash TrxID...",
         amountHint = "Enter amount",
         noteLabel = "Note / Item (Optional)",
         noteHint = "e.g., Rice 2 bags, bKash payment...",
@@ -684,4 +704,14 @@ fun firstLetterAvatar(name: String): String {
     if (trimmed.isEmpty()) return "?"
     val codePoint = trimmed.codePointAt(0)
     return String(Character.toChars(codePoint))
+}
+
+fun AppStrings.txButtonLabel(type: TxType, partyType: PartyType): String = when (partyType) {
+    PartyType.CUSTOMER -> if (type == TxType.GAVE) gaveButton else gotButton
+    PartyType.SUPPLIER -> if (type == TxType.GOT) supplierGoodsButton else supplierPaidButton
+}
+
+fun AppStrings.txTitleLabel(type: TxType, partyType: PartyType): String = when (partyType) {
+    PartyType.CUSTOMER -> if (type == TxType.GAVE) gaveTitle else gotTitle
+    PartyType.SUPPLIER -> if (type == TxType.GOT) supplierGoodsTitle else supplierPaidTitle
 }

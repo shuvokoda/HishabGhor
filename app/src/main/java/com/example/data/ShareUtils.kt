@@ -10,6 +10,7 @@ import com.example.data.model.CashbookSummary
 import com.example.data.model.DashboardSummary
 import com.example.data.model.LedgerRow
 import com.example.data.model.PartySummary
+import com.example.data.model.PartyType
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TxType
 import com.example.ui.strings.formatDateTime
@@ -41,6 +42,7 @@ object ShareUtils {
 
     fun buildTransactionReceiptText(
         partyName: String,
+        partyType: PartyType = PartyType.CUSTOMER,
         tx: TransactionEntity,
         runningBalance: Double,
         shopName: String,
@@ -50,12 +52,23 @@ object ShareUtils {
         currencySymbol: String,
         useBanglaDigits: Boolean
     ): String {
-        val typeLabel = if (tx.type == TxType.GAVE) "দিলাম (বাকি)" else "পেলাম (জমা)"
+        val isSupplier = partyType == PartyType.SUPPLIER
+        val typeLabel = if (isSupplier) {
+            if (tx.type == TxType.GOT) "মাল নিলাম (বাকি)" else "টাকা দিলাম (পরিশোধ)"
+        } else {
+            if (tx.type == TxType.GAVE) "দিলাম (বাকি)" else "পেলাম (জমা)"
+        }
         val amtStr = formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol)
         val dateStr = formatDateTime(tx.timestamp, useBanglaDigits)
         val balStr = when {
-            runningBalance > 0 -> "${formatTaka(runningBalance, useBanglaDigits, currencySymbol = currencySymbol)} (বকেয়া / পাবো)"
-            runningBalance < 0 -> "${formatTaka(abs(runningBalance), useBanglaDigits, currencySymbol = currencySymbol)} (জমা / দিবো)"
+            runningBalance > 0 -> {
+                val tag = if (isSupplier) "অগ্রিম / পাবো" else "বকেয়া / পাবো"
+                "${formatTaka(runningBalance, useBanglaDigits, currencySymbol = currencySymbol)} ($tag)"
+            }
+            runningBalance < 0 -> {
+                val tag = if (isSupplier) "দিবো / বকেয়া" else "জমা / দিবো"
+                "${formatTaka(abs(runningBalance), useBanglaDigits, currencySymbol = currencySymbol)} ($tag)"
+            }
             else -> "পরিশোধিত (৳0)"
         }
         return buildString {
@@ -87,9 +100,16 @@ object ShareUtils {
         useBanglaDigits: Boolean
     ): String {
         val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US)
+        val isSupplier = summary.party.type == PartyType.SUPPLIER
         val balStr = when {
-            summary.netBalance > 0 -> "${formatTaka(summary.netBalance, useBanglaDigits, currencySymbol = currencySymbol)} (পাবো / বকেয়া)"
-            summary.netBalance < 0 -> "${formatTaka(abs(summary.netBalance), useBanglaDigits, currencySymbol = currencySymbol)} (দিবো)"
+            summary.netBalance > 0 -> {
+                val tag = if (isSupplier) "অগ্রিম / পাবো" else "পাবো / বকেয়া"
+                "${formatTaka(summary.netBalance, useBanglaDigits, currencySymbol = currencySymbol)} ($tag)"
+            }
+            summary.netBalance < 0 -> {
+                val tag = if (isSupplier) "দিবো / বকেয়া" else "দিবো"
+                "${formatTaka(abs(summary.netBalance), useBanglaDigits, currencySymbol = currencySymbol)} ($tag)"
+            }
             else -> "সম্পূর্ণ পরিশোধিত"
         }
         return buildString {
@@ -108,7 +128,11 @@ object ShareUtils {
             } else {
                 ledgerRows.forEach { row ->
                     val tx = row.transaction
-                    val sign = if (tx.type == TxType.GAVE) "− বাকি:" else "+ জমা:"
+                    val sign = if (isSupplier) {
+                        if (tx.type == TxType.GOT) "মাল নিলাম (বাকি):" else "পরিশোধ:"
+                    } else {
+                        if (tx.type == TxType.GAVE) "− বাকি:" else "+ জমা:"
+                    }
                     val amt = formatTaka(tx.amount, useBanglaDigits, currencySymbol = currencySymbol)
                     val dt = formatDateTime(tx.timestamp, useBanglaDigits)
                     val run = formatTaka(abs(row.runningBalance), useBanglaDigits, currencySymbol = currencySymbol)
@@ -138,9 +162,14 @@ object ShareUtils {
             .joinToString(" | ")
         sb.appendLine("${csvEscape(meta)} - Party: ${csvEscape(summary.party.name)}")
         sb.appendLine("Date,Type,Amount (BDT),Running Balance (BDT),Status,Note")
+        val isSupplier = summary.party.type == PartyType.SUPPLIER
         ledgerRows.forEach { row ->
             val tx = row.transaction
-            val typeLabel = if (tx.type == TxType.GAVE) "GAVE (দিলাম/বাকি)" else "GOT (পেলাম/জমা)"
+            val typeLabel = if (isSupplier) {
+                if (tx.type == TxType.GOT) "GOODS_DUE (মাল নিলাম/বাকি)" else "PAID (টাকা দিলাম/পরিশোধ)"
+            } else {
+                if (tx.type == TxType.GAVE) "GAVE (দিলাম/বাকি)" else "GOT (পেলাম/জমা)"
+            }
             val status = when {
                 row.runningBalance > 0 -> "Receivable (পাবো)"
                 row.runningBalance < 0 -> "Payable (দিবো)"

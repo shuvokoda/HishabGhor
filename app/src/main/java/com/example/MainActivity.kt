@@ -391,6 +391,7 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                                     onEditPartyClick = { party -> editingParty = party },
                                     onDeleteParty = viewModel::deleteParty,
                                     onDeleteTransaction = viewModel::deleteTransaction,
+                                    onUpdateTransactionAttachment = viewModel::updateTransactionAttachment,
                                     onToast = viewModel::emitMessage
                                 )
                             }
@@ -520,6 +521,7 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
     if (selectedParty != null && activeTxType != null) {
         TransactionBottomSheet(
             partyName = selectedParty.name,
+            partyType = selectedParty.type,
             initialType = activeTxType,
             initialNote = txSheetInitialNote,
             strings = strings,
@@ -528,19 +530,30 @@ fun AmarHisabApp(viewModel: HishabViewModel = viewModel()) {
                 txSheetType = null
                 txSheetInitialNote = ""
             },
-            onSave = { type, amount, note, timestamp, sendOnWhatsApp ->
-                viewModel.addTransaction(selectedParty.id, type, amount, note, timestamp)
+            onSave = { type, amount, note, timestamp, sendOnWhatsApp, attachmentPath, attachmentName ->
+                viewModel.addTransaction(
+                    partyId = selectedParty.id,
+                    type = type,
+                    amount = amount,
+                    note = note,
+                    timestamp = timestamp,
+                    attachmentPath = attachmentPath,
+                    attachmentName = attachmentName
+                )
                 if (sendOnWhatsApp) {
                     val delta = if (type == TxType.GAVE) amount else -amount
                     val updatedBal = selectedSummary.netBalance + delta
                     val receipt = ShareUtils.buildTransactionReceiptText(
                         partyName = selectedParty.name,
+                        partyType = selectedParty.type,
                         tx = com.example.data.model.TransactionEntity(
                             partyId = selectedParty.id,
                             type = type,
                             amount = amount,
                             note = note,
-                            timestamp = timestamp
+                            timestamp = timestamp,
+                            attachmentPath = attachmentPath,
+                            attachmentName = attachmentName
                         ),
                         runningBalance = updatedBal,
                         shopName = state.shopName,

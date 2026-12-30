@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -55,7 +56,10 @@ fun ShareOptionsBottomSheet(
     onGoogleDocs: () -> Unit,
     onOtherApps: () -> Unit,
     onCopy: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    memoActionTitle: String? = null,
+    memoActionSubtitle: String? = null,
+    onMemoAction: (() -> Unit)? = null
 ) {
     val colors = HishabTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -88,11 +92,22 @@ fun ShareOptionsBottomSheet(
                 )
             }
 
+            if (onMemoAction != null && memoActionTitle != null) {
+                ShareActionOptionCard(
+                    icon = Icons.Rounded.AttachFile,
+                    iconBg = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))),
+                    title = memoActionTitle,
+                    subtitle = memoActionSubtitle.orEmpty(),
+                    testTag = "share_opt_memo",
+                    onClick = { onDismiss(); onMemoAction() }
+                )
+            }
+
             ShareActionOptionCard(
                 icon = Icons.AutoMirrored.Rounded.Chat,
                 iconBg = Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF15803D))),
                 title = if (isBangla) "WhatsApp-এ পাঠান" else "Send on WhatsApp",
-                subtitle = if (isBangla) "জমা/বাকির রিসিট সরাসরি কাস্টমারের চ্যাটে" else "Send receipt straight to WhatsApp chat",
+                subtitle = if (isBangla) "জমা/বাকির রিসিট সরাসরি চ্যাটে পাঠান" else "Send receipt straight to WhatsApp chat",
                 testTag = "share_opt_whatsapp",
                 onClick = { onDismiss(); onWhatsApp() }
             )
