@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +25,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +69,7 @@ fun AddEditPartyBottomSheet(
     onSaveEdit: (PartyEntity) -> Unit = {}
 ) {
     val colors = HishabTheme.colors
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = existingParty != null
 
@@ -69,6 +79,42 @@ fun AddEditPartyBottomSheet(
     var openingBalanceText by remember { mutableStateOf("") }
     var openingIsReceivable by remember { mutableStateOf(partyType == PartyType.CUSTOMER) }
     var openingNote by remember { mutableStateOf("") }
+
+    // Zero-permission Android Contacts picker — fills both name and phone in 1 tap!
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val contactUri = result.data?.data ?: return@rememberLauncherForActivityResult
+            runCatching {
+                context.contentResolver.query(
+                    contactUri,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                        val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                        val pickedName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty().trim() else ""
+                        val rawNumber = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else ""
+                        val cleanedNumber = rawNumber.filter { it.isDigit() || it == '+' }
+                        if (pickedName.isNotBlank()) name = pickedName
+                        if (cleanedNumber.isNotBlank()) phone = cleanedNumber
+                    }
+                }
+            }
+        }
+    }
+
+    val openPhoneBook: () -> Unit = {
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        runCatching { contactPickerLauncher.launch(intent) }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -150,6 +196,42 @@ fun AddEditPartyBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // 1-tap Phone Book picker button (zero READ_CONTACTS permission required!)
+            Surface(
+                onClick = openPhoneBook,
+                shape = RoundedCornerShape(14.dp),
+                color = colors.tealSoft.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, colors.teal.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("pick_from_contacts_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Contacts,
+                        contentDescription = null,
+                        tint = colors.tealDeep,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (strings.isBangla) "ফোনবুক থেকে নাম ও নম্বর নিন" else "Pick Name & Number from Contacts",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = colors.tealDeep,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -157,6 +239,18 @@ fun AddEditPartyBottomSheet(
                 placeholder = { Text(strings.partyNameHint) },
                 leadingIcon = {
                     Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.teal)
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = openPhoneBook,
+                        modifier = Modifier.testTag("party_name_contact_picker")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Contacts,
+                            contentDescription = if (strings.isBangla) "ফোনবুক থেকে নিন" else "Pick from contacts",
+                            tint = colors.teal
+                        )
+                    }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -180,6 +274,18 @@ fun AddEditPartyBottomSheet(
                 placeholder = { Text(strings.phoneHint) },
                 leadingIcon = {
                     Icon(Icons.Rounded.Phone, contentDescription = null, tint = colors.teal)
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = openPhoneBook,
+                        modifier = Modifier.testTag("party_phone_contact_picker")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Contacts,
+                            contentDescription = if (strings.isBangla) "ফোনবুক থেকে নম্বর নিন" else "Pick number from contacts",
+                            tint = colors.teal
+                        )
+                    }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
